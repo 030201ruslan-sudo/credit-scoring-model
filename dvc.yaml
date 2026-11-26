@@ -7,6 +7,7 @@ stages:
     outs:
     - data/processed/test.csv
     - data/processed/train.csv
+
   train:
     cmd: python -m src.models.train
     deps:
@@ -16,3 +17,39 @@ stages:
     - src/models/train.py
     outs:
     - models/credit_model.pkl
+
+  train_nn:
+    cmd: python -m src.models.train_nn
+    deps:
+    - data/processed/train.csv
+    - data/processed/test.csv
+    - src/features/build_features.py
+    - src/models/train_nn.py
+    - requirements.txt
+    outs:
+    - models/credit_nn.pt
+    - models/preprocessor.pkl
+
+  export_onnx:
+    cmd: python -m src.models.export_onnx
+    deps:
+    - models/credit_nn.pt
+    - models/preprocessor.pkl
+    - data/processed/test.csv
+    - src/features/build_features.py
+    - src/models/export_onnx.py
+    - requirements.txt
+    outs:
+    - models/credit_nn.onnx
+
+  quantize_onnx:
+    cmd: python -m src.models.quantize_onnx
+    deps:
+    - models/credit_nn.onnx
+    - models/preprocessor.pkl
+    - data/processed/test.csv
+    - src/features/build_features.py
+    - src/models/quantize_onnx.py
+    - requirements.txt
+    outs:
+    - models/credit_nn_int8.onnx

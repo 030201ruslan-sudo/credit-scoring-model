@@ -44,3 +44,99 @@ stages:
       hash: md5
       md5: ebe0326b285afbf740bd22007efccbbe
       size: 5361
+  train_nn:
+    cmd: python -m src.models.train_nn
+    deps:
+    - path: data/processed/test.csv
+      hash: md5
+      md5: 5e2a96285ab6d4fc5fb2e1805c7f2275
+      size: 729858
+    - path: data/processed/train.csv
+      hash: md5
+      md5: 2862c2c09b57f49e5a92f2b1d5fe9d69
+      size: 2917567
+    - path: requirements.txt
+      hash: md5
+      md5: 3f4fd9cbae01c5c52c5bb1d76edaad3e
+      size: 3627
+    - path: src/features/build_features.py
+      hash: md5
+      md5: 6154c707b8c7353095637e30dac9ed4e
+      size: 377
+    - path: src/models/train_nn.py
+      hash: md5
+      md5: ba32d3049598c60ea33a96a6f842442c
+      size: 3996
+    outs:
+    - path: models/credit_nn.pt
+      hash: md5
+      md5: 154012ae70b8c76cf8ca0ce59ba59826
+      size: 19693
+    - path: models/preprocessor.pkl
+      hash: md5
+      md5: 9bfa0696372339a18e70e15f5c2f3330
+      size: 3722
+  export_onnx:
+    cmd: python -m src.models.export_onnx
+    deps:
+    - path: data/processed/test.csv
+      hash: md5
+      md5: 5e2a96285ab6d4fc5fb2e1805c7f2275
+      size: 729858
+    - path: models/credit_nn.pt
+      hash: md5
+      md5: 154012ae70b8c76cf8ca0ce59ba59826
+      size: 19693
+    - path: models/preprocessor.pkl
+      hash: md5
+      md5: 9bfa0696372339a18e70e15f5c2f3330
+      size: 3722
+    - path: requirements.txt
+      hash: md5
+      md5: 3f4fd9cbae01c5c52c5bb1d76edaad3e
+      size: 3627
+    - path: src/features/build_features.py
+      hash: md5
+      md5: 6154c707b8c7353095637e30dac9ed4e
+      size: 377
+    - path: src/models/export_onnx.py
+      hash: md5
+      md5: 2dd6f3af239962d7db89fb70d3ea56d8
+      size: 2315
+    outs:
+    - path: models/credit_nn.onnx
+      hash: md5
+      md5: 93f92ddf9f643b9bc371d772b23b91a9
+      size: 17314
+  quantize_onnx:
+    cmd: python -m src.models.quantize_onnx
+    deps:
+    - path: data/processed/test.csv
+      hash: md5
+      md5: 5e2a96285ab6d4fc5fb2e1805c7f2275
+      size: 729858
+    - path: models/credit_nn.onnx
+      hash: md5
+      md5: 93f92ddf9f643b9bc371d772b23b91a9
+      size: 17314
+    - path: models/preprocessor.pkl
+      hash: md5
+      md5: 9bfa0696372339a18e70e15f5c2f3330
+      size: 3722
+    - path: requirements.txt
+      hash: md5
+      md5: 3f4fd9cbae01c5c52c5bb1d76edaad3e
+      size: 3627
+    - path: src/features/build_features.py
+      hash: md5
+      md5: 6154c707b8c7353095637e30dac9ed4e
+      size: 377
+    - path: src/models/quantize_onnx.py
+      hash: md5
+      md5: 95156915ec18732361f8b2acbb8cc634
+      size: 2414
+    outs:
+    - path: models/credit_nn_int8.onnx
+      hash: md5
+      md5: 9031a3862918d76f106d3a722fbca66a
+      size: 7919
