@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: credit-scoring-config
+  namespace: credit-scoring
+
+data:
+  API_URL: "http://credit-scoring-backend:8000"

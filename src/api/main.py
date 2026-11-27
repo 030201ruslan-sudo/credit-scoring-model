@@ -1,13 +1,31 @@
+import os
+import secrets
 import joblib
-from fastapi import FastAPI
 import pandas as pd
-from pydantic import BaseModel
+import numpy as np
+import onnxruntime as ort
+
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+from src.features.build_features import build_features
 
 app = FastAPI()
 
+# Получаем ключ из переменной окружения
+API_KEY = os.getenv("API_KEY")
+
+# Загружаем модель и предобработчик
+preprocessor = joblib.load("models/preprocessor.pkl")
+
+session = ort.InferenceSession(
+    "models/credit_nn.onnx",
+    providers=["CPUExecutionProvider"]
+)
+
+
 # Данные клиента
 class ClientData(BaseModel):
-    LIMIT_BAL: float
+    LIMIT_BAL: float = Field(gt=0)
     SEX: int
     EDUCATION: int
     MARRIAGE: int
@@ -34,21 +52,48 @@ class ClientData(BaseModel):
     PAY_AMT5: float
     PAY_AMT6: float
 
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
+
 # Предсказываем дефолт клиента
 @app.post("/predict")
-def predict(data: ClientData):
-    model = joblib.load("models/credit_model.pkl")
+def predict(data: ClientData, x_api_key: str = Header(default="")):
+
+    # Проверяем API-ключ
+    if not API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="API key is not configured"
+        )
+
+    if not secrets.compare_digest(
+        x_api_key.encode(), API_KEY.encode()
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid API key"
+        )
 
     df = pd.DataFrame([data.model_dump()])
 
-    prediction = model.predict(df)[0]
-    probability = model.predict_proba(df)[0][1]
-    
+    # Подготавливаем признаки
+    df = build_features(df)
+
+    X = preprocessor.transform(df)
+    X = X.astype(np.float32)
+
+    # Получаем предсказание ONNX
+    outputs = session.run(None, {"input": X})[0]
+
+    # Рассчитываем вероятность дефолта
+    probability = float(1 / (1 + np.exp(-outputs[0][0])))
+
+    prediction = int(probability >= 0.5)
+
     return {
-        "default_prediction": int(prediction),
-        "default_probability": float(probability)
+        "default_prediction": prediction,
+        "default_probability": probability
     }

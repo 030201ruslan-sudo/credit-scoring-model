@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: credit-scoring-frontend
+  namespace: credit-scoring
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: credit-scoring-frontend
+
+  template:
+    metadata:
+      labels:
+        app: credit-scoring-frontend
+
+    spec:
+      automountServiceAccountToken: false
+
+      containers:
+        - name: frontend
+          image: credit-scoring-frontend:v2
+          imagePullPolicy: Never
+
+          ports:
+            - containerPort: 8501
+
+          envFrom:
+            - configMapRef:
+                name: credit-scoring-config
+
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: credit-scoring-secret
+                  key: API_KEY
+
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+          readinessProbe:
+            httpGet:
+              path: /_stcore/health
+              port: 8501
+            initialDelaySeconds: 5
+            periodSeconds: 5
+
+          livenessProbe:
+            httpGet:
+              path: /_stcore/health
+              port: 8501
+            initialDelaySeconds: 15
+            periodSeconds: 10
+
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false

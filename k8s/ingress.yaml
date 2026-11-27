@@ -1,0 +1,32 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+
+metadata:
+  name: credit-scoring-ingress
+  namespace: credit-scoring
+
+spec:
+  ingressClassName: traefik
+
+  rules:
+    - host: scoring.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: credit-scoring-frontend
+                port:
+                  number: 8501
+
+    - host: api.scoring.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: credit-scoring-backend
+                port:
+                  number: 8000

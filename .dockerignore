@@ -7,3 +7,10 @@ notebooks/
 data/
 mlruns/
 mlflow.db
+!.dvc/
+.dvc/*
+!.dvc/config
+!.dvc/.gitignore
+models/
+terraform/
+k8s/

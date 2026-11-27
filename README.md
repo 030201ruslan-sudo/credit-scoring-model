@@ -571,3 +571,213 @@ terraform -chdir=terraform plan
 Инфраструктура развернута локально без использования платных облачных сервисов. Создание облачных CPU/GPU-инстансов и управляемого облачного Kubernetes не выполнялось.
 
 Сетевая изоляция через NetworkPolicy пока не реализована из-за ограничений используемого сетевого плагина.
+
+---
+
+## Этап 3. Контейнеризация и оркестрация
+
+Приложение разделено на два компонента:
+
+- Backend - FastAPI, ONNX Runtime и предобработка данных.
+- Frontend - пользовательский интерфейс на Streamlit.
+
+### Архитектура приложения
+
+```mermaid
+flowchart TD
+    A[Пользователь] --> B[Traefik Ingress]
+    B --> C[Frontend Service]
+    B --> D[Backend Service]
+    C --> E[Streamlit Pod]
+    E --> D
+    D --> F[Backend Pod 1]
+    D --> G[Backend Pod 2]
+    H[ConfigMap] --> E
+    I[Secret] --> E
+    I --> F
+    I --> G
+```
+
+### Docker
+
+Для backend и frontend используются отдельные Docker-образы с многостадийной сборкой.
+
+Backend состоит из трех стадий:
+
+1. Builder - установка библиотек приложения.
+2. DVC - получение ONNX-модели и предобработчика из Google Drive.
+3. Runtime - запуск приложения.
+
+Frontend состоит из двух стадий: Builder и Runtime.
+
+Оба приложения запускаются без прав root.
+
+| Образ | Версия | Размер на диске | Content Size |
+|---|---|---:|---:|
+| credit-scoring-backend | v3 | 826 MB | 182 MB |
+| credit-scoring-frontend | v2 | 825 MB | 183 MB |
+
+### Интеграция DVC
+
+Модель и предобработчик загружаются из Google Drive непосредственно во время сборки Docker-образа.
+
+Для передачи учетных данных используются Docker BuildKit Secrets.
+
+В конечном образе отсутствуют библиотеки DVC, локальная конфигурация DVC и переменная окружения GDRIVE_CREDENTIALS_DATA.
+
+Контрольные суммы модели и предобработчика в образах v1 и v2 совпали.
+
+Для сборки необходимо предварительно настроить DVC и авторизацию в Google Drive.
+
+Скрипт сборки рассчитан на расположение учетных данных в macOS:
+
+```bash
+./build_docker.sh
+```
+
+### Kubernetes
+
+Конфигурации Kubernetes находятся в папке k8s.
+
+| Файл | Назначение |
+|---|---|
+| backend-deployment.yaml | Deployment backend |
+| backend-service.yaml | Service backend |
+| frontend-deployment.yaml | Deployment frontend |
+| frontend-service.yaml | Service frontend |
+| configmap.yaml | Конфигурация приложения |
+| ingress.yaml | Маршрутизация запросов |
+
+Backend работает в двух репликах, frontend в одной.
+
+Для контейнеров настроены readiness и liveness probes, requests и limits вычислительных ресурсов.
+
+Backend использует стратегию RollingUpdate:
+
+- maxSurge: 1
+- maxUnavailable: 0
+
+### Ресурсы контейнеров
+
+| Параметр | Backend Pod | Frontend Pod |
+|---|---:|---:|
+| CPU request | 200m | 200m |
+| CPU limit | 500m | 500m |
+| Memory request | 256Mi | 256Mi |
+| Memory limit | 512Mi | 512Mi |
+
+### ConfigMap и Secrets
+
+Адрес backend передается во frontend через ConfigMap.
+
+Для авторизации запросов используется API-ключ, который хранится в Kubernetes Secret.
+
+Frontend передает ключ в заголовке X-API-Key. Backend проверяет ключ перед выполнением предсказания.
+
+Настоящий ключ не хранится в репозитории.
+
+### Развертывание приложения
+
+Предварительно необходимо запустить Minikube и создать инфраструктуру через Terraform согласно этапу 2.
+
+Загрузка образов:
+
+```bash
+minikube image load credit-scoring-backend:v3
+minikube image load credit-scoring-frontend:v2
+```
+
+Создание Secret при первом развертывании:
+
+```bash
+kubectl create secret generic credit-scoring-secret \
+  --from-literal=API_KEY="$(openssl rand -hex 32)" \
+  -n credit-scoring
+```
+
+Установка Ingress Controller:
+
+```bash
+minikube addons enable traefik
+```
+
+При проблемах со скачиванием образа Traefik:
+
+```bash
+docker pull traefik:v3.8.0
+minikube image load traefik:v3.8.0
+```
+
+В кластере не должно быть другого контроллера, занимающего те же порты узла.
+
+Применение Kubernetes-манифестов:
+
+```bash
+kubectl apply -f k8s/
+```
+
+Проверка состояния приложения:
+
+```bash
+kubectl get deployments,pods,services,ingress -n credit-scoring
+```
+
+### Доступ к приложению
+
+Для локального доступа с macOS используются Traefik Ingress и port-forward:
+
+```bash
+kubectl port-forward -n kube-system service/traefik 8080:80
+```
+
+В файл /etc/hosts необходимо добавить строку:
+
+```text
+127.0.0.1 scoring.local api.scoring.local
+```
+
+Адреса приложения:
+
+- Frontend: http://scoring.local:8080
+- Swagger: http://api.scoring.local:8080/docs
+- Health Check: http://api.scoring.local:8080/health
+
+### Результаты тестирования
+
+| Проверка | Результат |
+|---|---|
+| Сборка Docker-образов | Успешно |
+| Загрузка модели через DVC | Успешно |
+| Совпадение контрольных сумм моделей | Успешно |
+| Запуск backend в Docker | Успешно |
+| Взаимодействие frontend и backend | Успешно |
+| Развертывание в Kubernetes | Успешно |
+| Rolling Update с v1 на v2 и v3 | Успешно |
+| Запрос с правильным API-ключом | HTTP 200 |
+| Запрос без API-ключа | HTTP 401 |
+| Запрос с неправильным API-ключом | HTTP 401 |
+| Backend Health Check через Ingress | HTTP 200 |
+| Frontend Health Check через Ingress | HTTP 200 |
+| Работа пользовательского интерфейса | Успешно |
+| Автоматическое восстановление Pod | Успешно |
+
+Для одного клиента из тестовой выборки получен одинаковый прогноз при запуске в Docker и Kubernetes:
+
+- Предсказанный класс: 0.
+- Вероятность дефолта: 0.09848462045192719.
+
+При проверке пользовательского интерфейса с демонстрационными входными данными вероятность дефолта составила 20.35%.
+
+Для проверки восстановления был удален один backend Pod. Kubernetes автоматически создал новую реплику и восстановил количество доступных реплик до двух. После восстановления API вернул HTTP 200.
+
+### Ограничения реализации
+
+Приложение развернуто в локальном одноузловом кластере Minikube.
+
+Автоматическое восстановление Pod проверено, но отказоустойчивость при падении всего узла не обеспечивается.
+
+Непрерывность обработки запросов непосредственно во время Rolling Update и восстановления Pod отдельно не измерялась.
+
+Внешний доступ организован локально через HTTP без TLS. Приложение не опубликовано в интернете.
+
+Для взаимодействия сервисов используется общий API-ключ без индивидуальной авторизации пользователей.
