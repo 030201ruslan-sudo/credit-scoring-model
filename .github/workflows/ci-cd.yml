@@ -292,13 +292,21 @@ jobs:
       - name: Test Production
         run: bash k8s/ci/smoke-test.sh credit-scoring
 
-      - name: Check deployment status
+      - name: Monitor application
         run: |
-          kubectl get deployments,pods,services \
-            -n credit-scoring-staging
+          set -o pipefail
+          mkdir -p reports/monitoring
 
-          kubectl get deployments,pods,services \
-            -n credit-scoring
+          bash k8s/ci/monitor.sh 2>&1 | tee reports/monitoring/monitoring.log
+
+      - name: Upload monitoring report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: monitoring-report
+          path: reports/monitoring/
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Deployment diagnostics
         if: failure()

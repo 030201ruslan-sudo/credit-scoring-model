@@ -36,3 +36,4 @@ mlflow.db
 *.tfvars
 *.tfvars.json
 crash.log
+/reports/
