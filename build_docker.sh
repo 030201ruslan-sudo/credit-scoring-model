@@ -14,9 +14,9 @@ fi
 docker build \
     --secret id=dvc_config,src=.dvc/config.local \
     --secret id=gdrive_credentials,src="$GDRIVE_CREDENTIALS" \
-    -t credit-scoring-backend:v3 .
+    -t credit-scoring-backend:v5 .
 
 # Собираем frontend
-docker build -t credit-scoring-frontend:v2 frontend/
+docker build -t credit-scoring-frontend:v4 frontend/
 
 docker images

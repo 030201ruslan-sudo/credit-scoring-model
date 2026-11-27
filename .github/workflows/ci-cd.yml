@@ -99,7 +99,7 @@ jobs:
         run: python -m pytest tests/ -v
 
       - name: Download Docker images
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: docker-images
 
@@ -176,7 +176,7 @@ jobs:
             -f json -o security-reports/frontend-pip-audit.json
 
       - name: Download Docker images
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: docker-images
 
@@ -249,7 +249,7 @@ jobs:
           persist-credentials: false
 
       - name: Download Docker images
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: docker-images
 

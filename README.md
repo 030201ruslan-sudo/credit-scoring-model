@@ -30,6 +30,12 @@
 - `src/models/` - обучение моделей и предсказания.
 - `src/api/` - API для получения предсказаний.
 - `tests/` - автоматические тесты.
+- `frontend/` - интерфейс Streamlit.
+- `terraform/` - конфигурация инфраструктуры.
+- `k8s/base/` - основные манифесты Kubernetes.
+- `k8s/overlays/` - настройки окружений.
+- `k8s/ci/` - скрипты CI/CD.
+- `.github/workflows/` - конфигурация GitHub Actions.
 
 
 ## Установка и запуск
@@ -157,10 +163,13 @@ http://127.0.0.1:5000
 dvc repro
 ```
 
-Пайплайн состоит из двух этапов:
+Пайплайн состоит из пяти этапов:
 
-- `prepare` - разделение исходного датасета на train.csv и test.csv.
-- `train` - обучение модели и сохранение credit_model.pkl.
+- `prepare` - подготовка данных.
+- `train` - обучение Logistic Regression.
+- `train_nn` - обучение нейронной сети.
+- `export_onnx` - экспорт модели в ONNX.
+- `quantize_onnx` - квантование модели.
 
 Конфигурация находится в `dvc.yaml`.
 Файл `dvc.lock` фиксирует версии данных и модели.
@@ -178,6 +187,7 @@ dvc push
 Запустите FastAPI:
 
 ```bash
+export API_KEY="$(openssl rand -hex 32)"
 python -m uvicorn src.api.main:app --port 8000
 ```
 
@@ -187,7 +197,9 @@ python -m uvicorn src.api.main:app --port 8000
 python -m src.monitoring.simulate
 ```
 
-Скрипт отправляет 10 запросов в API и выводит прогнозы.
+Скрипт предназначен для отправки 10 запросов в API.
+После добавления авторизации необходимо проверить
+его совместимость с заголовком X-API-Key.
 
 ### Мониторинг Data Drift
 
@@ -216,6 +228,7 @@ python -m pytest tests/ -v
 ### 6. Запуск API
 
 ```bash
+export API_KEY="$(openssl rand -hex 32)"
 uvicorn src.api.main:app --reload
 ```
 
@@ -225,20 +238,43 @@ http://127.0.0.1:8000/docs
 
 ### 7. Запуск через Docker
 
-Собрать образ:
+Предварительно необходимо настроить DVC и доступ к Google Drive.
 
-```bash
-docker build -t credit-scoring-api .
-```
+Сборка образов:
 
-Запустить контейнер из корневой папки проекта:
+~~~bash
+./build_docker.sh
+~~~
 
-```bash
-docker run --rm -p 8000:8000 -v "$(pwd)/models:/app/models:ro" credit-scoring-api
-```
+Запуск backend:
 
-Для работы метода `/predict` файл `models/credit_model.pkl`
-должен находиться на компьютере, где запускается Docker.
+~~~bash
+export API_KEY="$(openssl rand -hex 32)"
+
+docker network create scoring-network
+
+docker run -d --rm --name scoring-backend --network scoring-network -e API_KEY -p 8000:8000 credit-scoring-backend:v5
+~~~
+
+Запуск frontend в том же терминале:
+
+~~~bash
+docker run -d --rm --name scoring-frontend --network scoring-network -e API_URL=http://scoring-backend:8000 -e API_KEY -p 8501:8501 credit-scoring-frontend:v4
+~~~
+
+Frontend: http://localhost:8501.
+
+Swagger: http://localhost:8000/docs.
+
+Для запросов к /predict необходимо передавать API-ключ
+в заголовке X-API-Key.
+
+Остановка контейнеров:
+
+~~~bash
+docker stop scoring-frontend scoring-backend
+docker network rm scoring-network
+~~~
 
 ### 8. Мониторинг Data Drift
 
@@ -273,16 +309,16 @@ python -m src.monitoring.drift
 
 ## Автоматизация
 
-В проекте настроен GitHub Actions.
+В ветке mlops-production настроен CI/CD через GitHub Actions.
 
-При отправке изменений в ветку `main`
-автоматически устанавливаются зависимости
-и запускаются тесты pytest.
+При отправке изменений автоматически выполняются сборка,
+тестирование, проверка безопасности, развертывание
+и мониторинг приложения.
 
-Тест API использует подмену модели,
-поэтому для его выполнения на GitHub
-не требуется файл обученной модели.
+Тесты API используют настоящую ONNX-модель,
+которая загружается через DVC.
 
+Подробное описание приведено в этапе 4.
 
 ## Итоговые результаты проекта
 
@@ -338,7 +374,7 @@ ROC-AUC при кросс-валидации = 0.7566.
 
 Реализованы:
 
-- DVC-пайплайн из стадий prepare и train.
+- DVC-пайплайн из пяти стадий.
 - Сохранение экспериментов и модели в MLflow.
 - Версионирование данных и модели через DVC и Google Drive.
 - Автоматическое тестирование через pytest и GitHub Actions.
@@ -347,7 +383,7 @@ ROC-AUC при кросс-валидации = 0.7566.
 - FastAPI для получения прогнозов.
 - Запуск API в Docker-контейнере.
 
-При последней локальной проверке успешно прошли 9 тестов.
+При последней локальной проверке успешно прошли 12 тестов.
 
 ### Мониторинг Data Drift
 
@@ -379,8 +415,8 @@ KS-тест обнаружил статистически значимые ра�
 на тестовых данных. Полный исходный датасет
 в автоматической проверке не используется.
 
-Тест API использует подмену модели.
-Работа с настоящей моделью отдельно проверена в Docker.
+Тесты API выполняются с настоящей ONNX-моделью
+и тестовым API-ключом.
 
 Модель является учебным прототипом и не предназначена
 для принятия реальных кредитных решений без
@@ -514,7 +550,9 @@ dvc push
 
 ### Конфигурация инфраструктуры
 
-Для Kubernetes-кластера выделено 4 CPU и 4 ГиБ оперативной памяти.
+При запуске Minikube указаны 4 CPU и 4 ГиБ памяти.
+Фактические ресурсы узла при использовании Docker Desktop
+могут отличаться. Для приложения установлены ResourceQuota.
 
 Конфигурация Terraform находится в папке terraform.
 
@@ -602,15 +640,18 @@ flowchart TD
 
 Для backend и frontend используются отдельные Docker-образы с многостадийной сборкой.
 
-Backend состоит из трех стадий:
+Backend использует общий образ Base и три основные стадии:
 
 1. Builder - установка библиотек приложения.
 2. DVC - получение ONNX-модели и предобработчика из Google Drive.
 3. Runtime - запуск приложения.
 
-Frontend состоит из двух стадий: Builder и Runtime.
+Frontend использует Base, Builder и Runtime.
 
 Оба приложения запускаются без прав root.
+
+Размеры образов, измеренные на этапе 3 до обновления
+системных пакетов и библиотек:
 
 | Образ | Версия | Размер на диске | Content Size |
 |---|---|---:|---:|
@@ -637,7 +678,8 @@ Frontend состоит из двух стадий: Builder и Runtime.
 
 ### Kubernetes
 
-Конфигурации Kubernetes находятся в папке k8s.
+Основные манифесты находятся в k8s/base.
+Настройки окружений находятся в k8s/overlays.
 
 | Файл | Назначение |
 |---|---|
@@ -648,7 +690,9 @@ Frontend состоит из двух стадий: Builder и Runtime.
 | configmap.yaml | Конфигурация приложения |
 | ingress.yaml | Маршрутизация запросов |
 
-Backend работает в двух репликах, frontend в одной.
+В Production backend работает в двух репликах,
+frontend в одной. В Staging используется по одной
+реплике каждого компонента.
 
 Для контейнеров настроены readiness и liveness probes, requests и limits вычислительных ресурсов.
 
@@ -683,11 +727,18 @@ Frontend передает ключ в заголовке X-API-Key. Backend пр
 Загрузка образов:
 
 ```bash
-minikube image load credit-scoring-backend:v3
-minikube image load credit-scoring-frontend:v2
+minikube image load credit-scoring-backend:v5
+minikube image load credit-scoring-frontend:v4
 ```
 
-Создание Secret при первом развертывании:
+Создание отдельного Secret для каждого окружения
+при первом развертывании:
+
+~~~bash
+kubectl create secret generic credit-scoring-secret --from-literal=API_KEY="$(openssl rand -hex 32)" -n credit-scoring-staging
+~~~
+
+Создание Secret для Production:
 
 ```bash
 kubectl create secret generic credit-scoring-secret \
@@ -713,7 +764,8 @@ minikube image load traefik:v3.8.0
 Применение Kubernetes-манифестов:
 
 ```bash
-kubectl apply -f k8s/
+kubectl apply -k k8s/overlays/staging
+kubectl apply -k k8s/overlays/production
 ```
 
 Проверка состояния приложения:
@@ -734,6 +786,7 @@ kubectl port-forward -n kube-system service/traefik 8080:80
 
 ```text
 127.0.0.1 scoring.local api.scoring.local
+127.0.0.1 staging.scoring.local api.staging.scoring.local
 ```
 
 Адреса приложения:
@@ -781,3 +834,274 @@ kubectl port-forward -n kube-system service/traefik 8080:80
 Внешний доступ организован локально через HTTP без TLS. Приложение не опубликовано в интернете.
 
 Для взаимодействия сервисов используется общий API-ключ без индивидуальной авторизации пользователей.
+
+
+---
+
+## Этап 4. CI/CD Pipeline
+
+Для автоматизации сборки, тестирования и развертывания
+используется GitHub Actions.
+
+Конфигурация находится в .github/workflows/ci-cd.yml.
+Pipeline запускается при отправке изменений
+в ветку mlops-production.
+
+### Архитектура CI/CD
+
+~~~mermaid
+flowchart TD
+    A[Git Push] --> B[Build Docker images]
+    B --> C[Test application]
+    C --> D[Security scanning]
+    D --> E[Create Kind cluster]
+    E --> F[Deploy Staging]
+    F --> G[Test Staging]
+    G --> H[Deploy Production]
+    H --> I[Test Production]
+    I --> J[Monitor application]
+    J --> K[Upload monitoring report]
+    K --> L[Cleanup Kubernetes cluster]
+~~~
+
+### Сборка Docker-образов
+
+Backend и frontend собираются отдельно.
+
+ONNX-модель и предобработчик загружаются через DVC
+во время сборки backend.
+
+Для доступа к Google Drive используются GitHub Actions Secrets:
+
+- DVC_CONFIG.
+- GDRIVE_CREDENTIALS.
+
+Учетные данные передаются через Docker BuildKit Secrets.
+Конфигурация с учетными данными не хранится в Git.
+
+Образы сохраняются в артефакт docker-images
+и используются в последующих заданиях CI/CD.
+
+| Компонент | Локальный тег |
+|---|---|
+| Backend | v5 |
+| Frontend | v4 |
+
+В GitHub Actions используется тег ci.
+
+### Автоматическое тестирование
+
+В Pipeline выполняются:
+
+- Ruff - проверка Python-кода.
+- Pytest - автоматические тесты.
+- Pandera - проверка схемы данных.
+- Health Checks - проверка доступности контейнеров.
+- Smoke Tests - проверка приложения после развертывания.
+
+Локально успешно выполнены 12 автоматических тестов.
+
+Проверяются работа настоящей ONNX-модели, валидация
+входных данных, прогнозирование и авторизация API.
+
+### Проверка безопасности
+
+| Инструмент | Назначение |
+|---|---|
+| Bandit | Проверка безопасности Python-кода |
+| Pip-audit | Проверка Python-зависимостей |
+| Trivy | Проверка Docker-образов |
+
+Для уменьшения количества уязвимостей обновлены
+системные пакеты и библиотеки.
+
+Pip удален из рабочих окружений конечных образов,
+так как не нужен для запуска приложения.
+
+Результаты локальной проверки:
+
+- Bandit не обнаружил проблем безопасности.
+- Pip-audit не обнаружил известных уязвимостей
+  в проверенных файлах зависимостей backend и frontend.
+- Trivy не обнаружил исправимых уязвимостей HIGH
+  и CRITICAL в актуальных образах.
+
+В полном локальном отчете Trivy оставалось по 53 записи
+HIGH и CRITICAL для каждого образа без доступного исправления.
+
+В окружении разработки обнаружены две записи
+об уязвимости diskcache 5.6.3 без доступного исправления.
+Эта библиотека не входит в runtime приложения.
+
+При обнаружении исправимых уязвимостей HIGH и CRITICAL
+в Docker-образах дальнейшее выполнение Pipeline блокируется.
+
+Отчеты сохраняются в артефакт security-reports.
+
+Результаты проверок зависят от актуальности баз
+уязвимостей и не гарантируют полную безопасность.
+
+### Окружения Staging и Production
+
+Для управления конфигурациями используется Kustomize.
+
+| Параметр | Staging | Production |
+|---|---|---|
+| Namespace | credit-scoring-staging | credit-scoring |
+| Backend replicas | 1 | 2 |
+| Frontend replicas | 1 | 1 |
+| CPU requests quota | 1 CPU | 2 CPU |
+| CPU limits quota | 2 CPU | 4 CPU |
+| Memory requests quota | 1 GiB | 2 GiB |
+| Memory limits quota | 2 GiB | 3 GiB |
+| Pod quota | 10 | 20 |
+
+Локальные Namespace, ResourceQuota, LimitRange
+и ServiceAccount создаются через Terraform.
+
+В CI/CD создается временный двухузловой
+Kubernetes-кластер Kind.
+
+Сначала приложение развертывается в Staging.
+После успешных Smoke Tests выполняется
+развертывание в Production.
+
+Если тестирование Staging завершается ошибкой,
+Production не развертывается.
+
+Для каждого окружения создается отдельный API-ключ.
+
+### Локальное развертывание
+
+После подготовки Minikube, Terraform, Docker-образов,
+Secrets и Ingress Controller согласно этапам 2 и 3:
+
+~~~bash
+kubectl apply -k k8s/overlays/staging
+kubectl apply -k k8s/overlays/production
+~~~
+
+Адреса Staging:
+
+- Frontend: http://staging.scoring.local:8080
+- Swagger: http://api.staging.scoring.local:8080/docs
+
+Адреса Production:
+
+- Frontend: http://scoring.local:8080
+- Swagger: http://api.scoring.local:8080/docs
+
+### Smoke Tests
+
+~~~bash
+bash k8s/ci/smoke-test.sh credit-scoring-staging
+bash k8s/ci/smoke-test.sh credit-scoring
+~~~
+
+Проверяются доступность backend и frontend,
+получение прогноза, допустимый диапазон вероятности,
+соответствие класса порогу классификации
+и отклонение запроса с неправильным API-ключом.
+
+Для подключения к Kubernetes Services предусмотрено
+до 15 попыток с интервалом 2 секунды.
+
+### Мониторинг после развертывания
+
+Мониторинг реализован в k8s/ci/monitor.sh.
+
+Выполняются три цикла проверок с паузой 10 секунд.
+
+Проверяются состояние Deployment, доступность реплик,
+количество перезапусков контейнеров и Smoke Tests.
+
+Локальный запуск:
+
+~~~bash
+bash k8s/ci/monitor.sh
+~~~
+
+В GitHub Actions мониторинг выполняется внутри Deploy job
+до удаления временного Kubernetes-кластера.
+
+Результаты сохраняются в monitoring.log
+и загружаются в артефакт monitoring-report.
+
+### Результаты CI/CD
+
+Успешный запуск от 27.11.2026:
+
+https://github.com/030201ruslan-sudo/credit-scoring-model/actions/runs/46065824182
+
+| Задание | Время | Результат |
+|---|---|---|
+| Build Docker images | 1 мин 48 сек | Success |
+| Test application | 1 мин 23 сек | Success |
+| Security scanning | 57 сек | Success |
+| Deploy to Kubernetes | 2 мин 14 сек | Success |
+
+Результаты мониторинга:
+
+| Показатель | Staging | Production |
+|---|---|---|
+| Доступные реплики backend | 1/1 | 2/2 |
+| Доступные реплики frontend | 1/1 | 1/1 |
+| Перезапуски контейнеров | 0 | 0 |
+| Smoke Tests | 3/3 | 3/3 |
+| Предсказанный класс | 0 | 0 |
+| Вероятность дефолта | 0.2035359293 | 0.2035359293 |
+
+На локальном MacBook вероятность дефолта
+для тех же данных составила 0.2035359442.
+Разница небольшая, предсказанный класс совпадает.
+
+### Артефакты CI/CD
+
+| Артефакт | Содержимое | Срок хранения |
+|---|---|---|
+| docker-images | Docker-образы | 3 дня |
+| security-reports | Отчеты безопасности | 14 дней |
+| monitoring-report | Журнал мониторинга | 14 дней |
+
+Просмотр последнего запуска:
+
+~~~bash
+gh run list --branch mlops-production --limit 1
+~~~
+
+Просмотр подтвержденного запуска:
+
+~~~bash
+gh run view 46065824182
+~~~
+
+Получение отчета мониторинга:
+
+~~~bash
+mkdir -p reports/monitoring
+gh run download 46065824182 --name monitoring-report --dir reports/monitoring
+~~~
+
+Локальные отчеты исключены из Git через .gitignore.
+
+### Ограничения реализации
+
+Staging и Production в GitHub Actions являются
+демонстрационными окружениями в кластере Kind.
+
+После завершения Pipeline кластер автоматически удаляется.
+
+Постоянное облачное Production-окружение не развернуто.
+Локальный Minikube работает отдельно от GitHub Actions.
+
+В CI-кластере проверяются внутренние Kubernetes Services,
+а не внешний доступ через Ingress.
+
+Blue-Green, Canary Deployment и автоматический rollback
+не реализованы.
+
+Мониторинг после развертывания является краткосрочным.
+Постоянный сбор метрик, централизованное логирование
+и оповещения относятся к следующему этапу проекта.
+
+Проект предназначен для учебных целей.
