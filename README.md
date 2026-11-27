@@ -494,3 +494,80 @@ dvc push
 ```
 
 Обученные модели и предобработчик хранятся в Google Drive с использованием DVC. Исходный код и конфигурация пайплайна хранятся в Git.
+
+---
+
+## Этап 2. Infrastructure as Code
+
+Для развертывания проекта используется локальная инфраструктура на базе Docker Desktop и Minikube. Управление ресурсами Kubernetes реализовано через Terraform.
+
+### Используемые инструменты
+
+| Инструмент | Версия |
+|---|---|
+| Terraform | 1.17.2 |
+| Kubernetes Provider | 3.5.0 |
+| Docker | 29.4.0 |
+| Minikube | 1.39.0 |
+| Kubernetes | 1.37.0 |
+| Helm | 4.3.2 |
+
+### Конфигурация инфраструктуры
+
+Для Kubernetes-кластера выделено 4 CPU и 4 ГиБ оперативной памяти.
+
+Конфигурация Terraform находится в папке terraform.
+
+Через Terraform созданы следующие ресурсы:
+
+- Namespace - отдельное пространство имен credit-scoring.
+- ResourceQuota - общие ограничения вычислительных ресурсов.
+- LimitRange - стандартные запросы и ограничения ресурсов контейнеров.
+- ServiceAccount - отдельная учетная запись для API без автоматического подключения токена.
+
+### Ограничения ресурсов
+
+| Ресурс | Значение |
+|---|---:|
+| CPU requests | 2 CPU |
+| CPU limits | 4 CPU |
+| Memory requests | 2 GiB |
+| Memory limits | 3 GiB |
+| Максимальное количество подов | 20 |
+
+### Воспроизведение инфраструктуры
+
+Запуск локального Kubernetes-кластера:
+
+```bash
+minikube start --driver=docker --cpus=4 --memory=4096
+```
+
+Создание ресурсов через Terraform:
+
+```bash
+terraform -chdir=terraform init
+terraform -chdir=terraform validate
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
+```
+
+Проверка инфраструктуры:
+
+```bash
+kubectl get nodes
+kubectl get pods -A
+kubectl get resourcequota -n credit-scoring
+kubectl get limitrange -n credit-scoring
+kubectl get serviceaccounts -n credit-scoring
+terraform -chdir=terraform state list
+terraform -chdir=terraform plan
+```
+
+После создания ресурсов повторный запуск terraform plan подтвердил отсутствие расхождений между конфигурацией и фактическим состоянием инфраструктуры.
+
+### Ограничения реализации
+
+Инфраструктура развернута локально без использования платных облачных сервисов. Создание облачных CPU/GPU-инстансов и управляемого облачного Kubernetes не выполнялось.
+
+Сетевая изоляция через NetworkPolicy пока не реализована из-за ограничений используемого сетевого плагина.
