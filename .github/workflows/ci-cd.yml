@@ -236,3 +236,77 @@ jobs:
           name: security-reports
           path: security-reports/
           retention-days: 14
+
+  deploy:
+    name: Deploy to Kubernetes
+    needs: security
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Download Docker images
+        uses: actions/download-artifact@v5
+        with:
+          name: docker-images
+
+      - name: Load Docker images
+        run: docker load -i images.tar.gz
+
+      - name: Check Kubernetes tools
+        run: |
+          kind version
+          kubectl version --client
+
+      - name: Create Kubernetes cluster
+        run: |
+          kind create cluster \
+            --name credit-scoring-ci \
+            --config k8s/ci/kind-config.yaml \
+            --wait 180s
+
+          kubectl get nodes
+
+      - name: Load images into Kubernetes
+        run: |
+          kind load docker-image \
+            credit-scoring-backend:ci \
+            credit-scoring-frontend:ci \
+            --name credit-scoring-ci
+
+      - name: Prepare environments
+        run: bash k8s/ci/setup-cluster.sh
+
+      - name: Deploy Staging
+        run: bash k8s/ci/deploy.sh staging
+
+      - name: Test Staging
+        run: bash k8s/ci/smoke-test.sh credit-scoring-staging
+
+      - name: Deploy Production
+        run: bash k8s/ci/deploy.sh production
+
+      - name: Test Production
+        run: bash k8s/ci/smoke-test.sh credit-scoring
+
+      - name: Check deployment status
+        run: |
+          kubectl get deployments,pods,services \
+            -n credit-scoring-staging
+
+          kubectl get deployments,pods,services \
+            -n credit-scoring
+
+      - name: Deployment diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -A || true
+          kubectl get events -A \
+            --sort-by=.metadata.creationTimestamp || true
+
+      - name: Remove Kubernetes cluster
+        if: always()
+        run: kind delete cluster --name credit-scoring-ci

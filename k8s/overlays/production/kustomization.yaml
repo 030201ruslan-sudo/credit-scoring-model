@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+namespace: credit-scoring
+
+replicas:
+  - name: credit-scoring-backend
+    count: 2
+
+  - name: credit-scoring-frontend
+    count: 1
+
+images:
+  - name: credit-scoring-backend
+    newTag: v5
+
+  - name: credit-scoring-frontend
+    newTag: v4

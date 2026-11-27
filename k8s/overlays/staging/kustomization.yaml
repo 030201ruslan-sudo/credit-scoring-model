@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+namespace: credit-scoring-staging
+
+replicas:
+  - name: credit-scoring-backend
+    count: 1
+
+  - name: credit-scoring-frontend
+    count: 1
+
+images:
+  - name: credit-scoring-backend
+    newTag: v5
+
+  - name: credit-scoring-frontend
+    newTag: v4
+
+patches:
+  - target:
+      kind: Ingress
+      name: credit-scoring-ingress
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: staging.scoring.local
+      - op: replace
+        path: /spec/rules/1/host
+        value: api.staging.scoring.local
