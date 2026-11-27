@@ -17,21 +17,35 @@ import os
 import json
 import urllib.request
 import urllib.error
+import time
 
 backend_url = "http://credit-scoring-backend:8000"
 frontend_url = "http://credit-scoring-frontend:8501"
 
-# Проверяем доступность Backend
+# Ждем готовности сервисов
+for url in [backend_url + "/health", frontend_url + "/_stcore/health"]:
+    for attempt in range(15):
+        try:
+            with urllib.request.urlopen(url, timeout=5) as response:
+                assert response.status == 200
+
+            print(url, "OK")
+            break
+
+        except (urllib.error.URLError, TimeoutError) as error:
+            print("Attempt", attempt + 1, ":", error)
+
+            if attempt == 14:
+                raise
+
+            time.sleep(2)
+
+# Проверяем ответ Backend
 with urllib.request.urlopen(backend_url + "/health", timeout=10) as response:
     result = json.load(response)
     assert result["status"] == "ok"
 
 print("Backend health: OK")
-
-# Проверяем доступность Frontend
-with urllib.request.urlopen(frontend_url + "/_stcore/health", timeout=10) as response:
-    assert response.status == 200
-
 print("Frontend health: OK")
 
 # Тестовые данные клиента
