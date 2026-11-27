@@ -11,7 +11,7 @@ anyio==4.15.1
 appdirs==1.4.4
 appnope==1.0.0
 asttokens==3.0.2
-asyncssh==2.23.1
+asyncssh==2.24.1
 atpublic==9.0.0
 attrs==26.1.0
 billiard==4.3.1
@@ -30,7 +30,7 @@ colorama==0.4.6
 comm==0.2.3
 configobj==5.0.9
 contourpy==1.4.0
-cryptography==43.0.3
+cryptography==50.0.2
 cycler==0.12.1
 databricks-sdk==0.158.0
 debugpy==1.8.22
@@ -148,11 +148,11 @@ pydantic==2.14.2
 pydantic-settings==2.16.2
 pydantic_core==2.50.2
 pydot==4.0.1
-PyDrive2==1.21.3
+PyDrive2==1.21.1
 pygit2==1.20.1
 Pygments==2.21.0
 pygtrie==2.6.2
-pyOpenSSL==24.2.1
+pyOpenSSL==26.4.0
 pyparsing==3.3.3
 pytest==9.2.0
 python-dateutil==2.9.0.post0
@@ -184,7 +184,7 @@ tabulate==0.10.0
 threadpoolctl==3.7.0
 tomlkit==0.15.2
 torch==2.15.0
-tornado==6.6
+tornado==6.6.1
 tqdm==4.70.1
 traitlets==5.16.1
 typeguard==4.6.0

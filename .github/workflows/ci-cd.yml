@@ -1,3 +1,4 @@
+
 name: ML Project CI/CD
 
 on:
@@ -14,7 +15,7 @@ jobs:
 
     steps:
       - name: Download repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
 
@@ -23,18 +24,31 @@ jobs:
           DVC_CONFIG: ${{ secrets.DVC_CONFIG }}
           GDRIVE_CREDENTIALS: ${{ secrets.GDRIVE_CREDENTIALS }}
         run: |
-          docker build \
+          docker build --pull \
             --secret id=dvc_config,env=DVC_CONFIG \
             --secret id=gdrive_credentials,env=GDRIVE_CREDENTIALS \
             -t credit-scoring-backend:ci .
 
       - name: Build frontend
         run: |
-          docker build \
+          docker build --pull \
             -t credit-scoring-frontend:ci frontend/
 
       - name: Check Docker images
         run: docker images
+
+      - name: Save Docker images
+        run: |
+          docker save credit-scoring-backend:ci \
+            credit-scoring-frontend:ci | gzip > images.tar.gz
+
+      - name: Upload Docker images
+        uses: actions/upload-artifact@v6
+        with:
+          name: docker-images
+          path: images.tar.gz
+          retention-days: 3
+          compression-level: 0
 
   test:
     name: Test application
@@ -43,21 +57,27 @@ jobs:
 
     steps:
       - name: Download repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.13"
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
+          python -m pip install --upgrade pip==26.3
           python -m pip install -r requirements-api.txt
           python -m pip install pytest ruff httpx pandera scipy
-          python -m pip install dvc==3.67.1 dvc-gdrive==3.0.1 PyDrive2==1.21.3
+          python -m pip install \
+            dvc==3.67.1 \
+            dvc-gdrive==3.0.1 \
+            PyDrive2==1.21.1 \
+            asyncssh==2.24.1 \
+            cryptography==50.0.2 \
+            pyopenssl==26.4.0
 
       - name: Download models from DVC
         env:
@@ -77,3 +97,142 @@ jobs:
 
       - name: Run all tests
         run: python -m pytest tests/ -v
+
+      - name: Download Docker images
+        uses: actions/download-artifact@v5
+        with:
+          name: docker-images
+
+      - name: Load Docker images
+        run: docker load -i images.tar.gz
+
+      - name: Test Docker containers
+        run: |
+          docker network create scoring-test
+
+          docker run -d \
+            --name backend-test \
+            --network scoring-test \
+            -p 127.0.0.1:8000:8000 \
+            -e API_KEY=test_api_key \
+            credit-scoring-backend:ci
+
+          docker run -d \
+            --name frontend-test \
+            --network scoring-test \
+            -p 127.0.0.1:8501:8501 \
+            -e API_URL=http://backend-test:8000 \
+            -e API_KEY=test_api_key \
+            credit-scoring-frontend:ci
+
+          curl --retry 15 --retry-delay 2 --retry-all-errors \
+            --fail http://127.0.0.1:8000/health
+
+          curl --retry 15 --retry-delay 2 --retry-all-errors \
+            --fail http://127.0.0.1:8501/_stcore/health
+
+      - name: Remove test containers
+        if: always()
+        run: |
+          docker logs backend-test || true
+          docker logs frontend-test || true
+          docker rm -f backend-test frontend-test || true
+          docker network rm scoring-test || true
+
+  security:
+    name: Security scanning
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install security tools
+        run: |
+          python -m pip install bandit==1.9.4 pip-audit==2.10.1
+          mkdir -p security-reports
+
+      - name: Scan Python code
+        run: |
+          bandit -r src/ frontend/ \
+            -f json -o security-reports/bandit.json
+
+      - name: Audit backend dependencies
+        run: |
+          pip-audit -r requirements-api.txt \
+            -f json -o security-reports/backend-pip-audit.json
+
+      - name: Audit frontend dependencies
+        run: |
+          pip-audit -r frontend/requirements.txt \
+            -f json -o security-reports/frontend-pip-audit.json
+
+      - name: Download Docker images
+        uses: actions/download-artifact@v5
+        with:
+          name: docker-images
+
+      - name: Load Docker images
+        run: docker load -i images.tar.gz
+
+      - name: Install Trivy
+        run: |
+          BASE_URL=https://github.com/aquasecurity/trivy/releases/download/v0.76.2
+
+          curl -fSL "$BASE_URL/trivy_0.76.2_Linux-64bit.tar.gz" \
+            -o trivy_0.76.2_Linux-64bit.tar.gz
+
+          curl -fSL "$BASE_URL/trivy_0.76.2_checksums.txt" \
+            -o checksums.txt
+
+          grep ' trivy_0.76.2_Linux-64bit.tar.gz$' checksums.txt \
+            | sha256sum -c -
+
+          tar -xzf trivy_0.76.2_Linux-64bit.tar.gz trivy
+          sudo install trivy /usr/local/bin/trivy
+
+          trivy --version
+
+      - name: Scan backend image
+        run: |
+          trivy image --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --format json \
+            --output security-reports/backend-trivy.json \
+            credit-scoring-backend:ci
+
+      - name: Scan frontend image
+        run: |
+          trivy image --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --format json \
+            --output security-reports/frontend-trivy.json \
+            credit-scoring-frontend:ci
+
+      - name: Check fixable vulnerabilities
+        run: |
+          trivy image --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed --exit-code 1 \
+            credit-scoring-backend:ci
+
+          trivy image --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed --exit-code 1 \
+            credit-scoring-frontend:ci
+
+      - name: Upload security reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: security-reports
+          path: security-reports/
+          retention-days: 14
