@@ -1,0 +1,13 @@
+kubernetes_namespace_v1.credit_scoring: Refreshing state... [id=credit-scoring]
+kubernetes_namespace_v1.staging: Refreshing state... [id=credit-scoring-staging]
+kubernetes_limit_range_v1.staging: Refreshing state... [id=credit-scoring-staging/credit-scoring-limits]
+kubernetes_limit_range_v1.credit_scoring: Refreshing state... [id=credit-scoring/credit-scoring-limits]
+kubernetes_resource_quota_v1.credit_scoring: Refreshing state... [id=credit-scoring/credit-scoring-quota]
+kubernetes_service_account_v1.credit_scoring: Refreshing state... [id=credit-scoring/credit-scoring-api]
+kubernetes_service_account_v1.staging: Refreshing state... [id=credit-scoring-staging/credit-scoring-api]
+kubernetes_resource_quota_v1.staging: Refreshing state... [id=credit-scoring-staging/credit-scoring-quota]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.

@@ -1,0 +1,12 @@
+
+Providers required by configuration:
+.
+├── provider[registry.terraform.io/yandex-cloud/yandex] 0.250.0
+├── module.vpc
+│   └── provider[registry.terraform.io/yandex-cloud/yandex]
+├── module.kubernetes
+│   └── provider[registry.terraform.io/yandex-cloud/yandex]
+├── module.monitoring
+│   └── provider[registry.terraform.io/yandex-cloud/yandex]
+└── module.storage
+    └── provider[registry.terraform.io/yandex-cloud/yandex]

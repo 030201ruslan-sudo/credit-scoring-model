@@ -1,0 +1,3 @@
+operation,provider
+Gemm,CUDAExecutionProvider
+Relu,CUDAExecutionProvider

@@ -1,0 +1,31 @@
+{
+    "environment": "Google Colab",
+    "python": "3.13.16",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "pytorch": "2.14.1+cu130",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "onnxruntime": "1.32.0",
+    "cuda": "13.0",
+    "cudnn": 92800,
+    "gpu": "Tesla T4",
+    "cpu_count": 2,
+    "cpu_threads": 1,
+    "batch_sizes": [
+        1,
+        32,
+        128,
+        1000
+    ],
+    "warmup_iterations": 100,
+    "measurement_iterations": 1000,
+    "input_shape": [
+        1000,
+        31
+    ],
+    "input_dtype": "float32",
+    "input_type": "synthetic",
+    "random_seed": 42,
+    "pytorch_gpu_transfer_included": false,
+    "onnx_gpu_transfer_included": true
+}

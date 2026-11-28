@@ -1,0 +1,7 @@
+{
+    "pytorch_cpu_gpu_max_difference": 9.5367431640625e-07,
+    "onnx_cpu_gpu_max_difference": 1.430511474609375e-06,
+    "onnx_cpu_gpu_match": true,
+    "fp32_int8_mean_difference": 0.012033704668283463,
+    "fp32_int8_class_agreement": 0.998
+}
