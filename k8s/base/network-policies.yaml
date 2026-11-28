@@ -71,3 +71,30 @@ spec:
       ports:
         - protocol: TCP
           port: 8501
+
+---
+# Разрешаем Prometheus получать метрики Backend
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-metrics
+spec:
+  podSelector:
+    matchLabels:
+      app: credit-scoring-backend
+
+  policyTypes:
+    - Ingress
+
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+
+      ports:
+        - protocol: TCP
+          port: 8001

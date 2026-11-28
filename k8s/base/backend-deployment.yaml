@@ -33,8 +33,17 @@ spec:
 
           ports:
             - containerPort: 8000
+              name: http
+            - containerPort: 8001
+              name: metrics
 
           env:
+            - name: METRICS_ENABLED
+              value: "true"
+            - name: METRICS_HOST
+              value: "0.0.0.0"
+            - name: METRICS_PORT
+              value: "8001"
             - name: API_KEY
               valueFrom:
                 secretKeyRef:

@@ -1,16 +1,96 @@
 import os
 import secrets
+import time
+from contextlib import asynccontextmanager
 
 import joblib
 import numpy as np
 import onnxruntime as ort
 import pandas as pd
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
+from prometheus_client import start_http_server
 from pydantic import BaseModel, Field
 
+from src.api.metrics import (
+    HTTP_DURATION,
+    HTTP_IN_PROGRESS,
+    HTTP_REQUESTS,
+    MODEL_INFERENCE_DURATION,
+    MODEL_INFERENCE_ERRORS,
+    MODEL_PREDICTIONS,
+)
 from src.features.build_features import build_features
 
-app = FastAPI()
+
+# Запускаем отдельный сервер метрик
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    if os.getenv("METRICS_ENABLED", "false") == "true":
+
+        port = int(os.getenv("METRICS_PORT", "8001"))
+        host = os.getenv("METRICS_HOST", "127.0.0.1")
+
+        server, thread = start_http_server(
+            port,
+            addr=host
+        )
+
+        try:
+            yield
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    else:
+        yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+# Собираем метрики HTTP-запросов
+@app.middleware("http")
+async def collect_metrics(request: Request, call_next):
+
+    start = time.perf_counter()
+    status = 500
+
+    HTTP_IN_PROGRESS.inc()
+
+    try:
+        response = await call_next(request)
+        status = response.status_code
+
+        return response
+
+    finally:
+        duration = time.perf_counter() - start
+
+        route = request.scope.get("route")
+        endpoint = getattr(route, "path", "unknown")
+
+        method = request.method
+
+        if method not in [
+            "GET", "POST", "PUT", "PATCH",
+            "DELETE", "HEAD", "OPTIONS"
+        ]:
+            method = "OTHER"
+
+        HTTP_REQUESTS.labels(
+            method=method,
+            endpoint=endpoint,
+            status=str(status)
+        ).inc()
+
+        HTTP_DURATION.labels(
+            method=method,
+            endpoint=endpoint
+        ).observe(duration)
+
+        HTTP_IN_PROGRESS.dec()
+
 
 # Получаем ключ из переменной окружения
 API_KEY = os.getenv("API_KEY")
@@ -87,12 +167,22 @@ def predict(data: ClientData, x_api_key: str = Header(default="")):
     X = X.astype(np.float32)
 
     # Получаем предсказание ONNX
-    outputs = session.run(None, {"input": X})[0]
+    try:
+        with MODEL_INFERENCE_DURATION.time():
+            outputs = session.run(None, {"input": X})[0]
+
+    except Exception:
+        MODEL_INFERENCE_ERRORS.inc()
+        raise
 
     # Рассчитываем вероятность дефолта
     probability = float(1 / (1 + np.exp(-outputs[0][0])))
 
     prediction = int(probability >= 0.5)
+
+    MODEL_PREDICTIONS.labels(
+        prediction=str(prediction)
+    ).inc()
 
     return {
         "default_prediction": prediction,

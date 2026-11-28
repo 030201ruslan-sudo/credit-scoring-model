@@ -76,3 +76,6 @@ PY
 done
 
 echo "All network policy tests passed"
+
+# Проверяем доступность и изоляцию метрик
+bash k8s/ci/test-metrics.sh

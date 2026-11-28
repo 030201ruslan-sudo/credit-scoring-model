@@ -15,7 +15,7 @@ replicas:
 
 images:
   - name: credit-scoring-backend
-    newTag: v5
+    newTag: v6
 
   - name: credit-scoring-frontend
     newTag: v4
