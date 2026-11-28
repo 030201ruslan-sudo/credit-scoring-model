@@ -50,3 +50,8 @@ crash.log
 .terraform/
 crash.log
 crash.*.log
+
+# Локальные переменные окружения
+.env
+.env.*
+!.env.example

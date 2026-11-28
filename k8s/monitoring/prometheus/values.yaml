@@ -1,0 +1,122 @@
+rbac:
+  create: true
+server:
+  replicaCount: 1
+  global:
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    evaluation_interval: 15s
+  retention: 7d
+  retentionSize: 4GB
+  persistentVolume:
+    enabled: true
+    storageClass: standard
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1024Mi
+  service:
+    type: ClusterIP
+alertmanager:
+  enabled: false
+kube-state-metrics:
+  enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+prometheus-node-exporter:
+  enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+prometheus-pushgateway:
+  enabled: false
+scrapeConfigs:
+  prometheus:
+    enabled: true
+  kubernetes-api-servers:
+    enabled: true
+  kubernetes-nodes:
+    enabled: true
+  kubernetes-nodes-cadvisor:
+    enabled: true
+  kubernetes-service-endpoints:
+    enabled: true
+  kubernetes-service-endpoints-slow:
+    enabled: false
+  prometheus-pushgateway:
+    enabled: false
+  kubernetes-services:
+    enabled: false
+  kubernetes-pods:
+    enabled: false
+  kubernetes-pods-slow:
+    enabled: false
+extraScrapeConfigs: |
+  - job_name: credit-scoring-backend
+
+    metrics_path: /metrics
+
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names:
+            - credit-scoring
+            - credit-scoring-staging
+
+    relabel_configs:
+      - source_labels:
+          - __meta_kubernetes_pod_label_app
+        action: keep
+        regex: credit-scoring-backend
+
+      - source_labels:
+          - __meta_kubernetes_pod_container_port_name
+        action: keep
+        regex: metrics
+
+      - source_labels:
+          - __meta_kubernetes_pod_phase
+        action: keep
+        regex: Running
+
+      - source_labels:
+          - __meta_kubernetes_pod_ready
+        action: keep
+        regex: "true"
+
+      - source_labels:
+          - __meta_kubernetes_namespace
+        target_label: namespace
+
+      - source_labels:
+          - __meta_kubernetes_pod_name
+        target_label: pod
+
+      - source_labels:
+          - __meta_kubernetes_pod_node_name
+        target_label: node
+
+      - source_labels:
+          - __meta_kubernetes_namespace
+        regex: credit-scoring
+        target_label: environment
+        replacement: production
+
+      - source_labels:
+          - __meta_kubernetes_namespace
+        regex: credit-scoring-staging
+        target_label: environment
+        replacement: staging

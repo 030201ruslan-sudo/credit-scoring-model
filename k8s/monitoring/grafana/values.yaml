@@ -1,0 +1,105 @@
+replicas: 1
+deploymentStrategy:
+  type: Recreate
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 1024Mi
+persistence:
+  enabled: true
+  type: pvc
+  storageClassName: standard
+  accessModes:
+  - ReadWriteOnce
+  size: 2Gi
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 3000
+ingress:
+  enabled: false
+admin:
+  existingSecret: grafana-admin
+  userKey: admin-user
+  passwordKey: admin-password
+rbac:
+  create: false
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+grafana.ini:
+  auth.anonymous:
+    enabled: false
+  users:
+    allow_sign_up: false
+  analytics:
+    reporting_enabled: false
+    check_for_updates: false
+    check_for_plugin_updates: false
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus-server.monitoring.svc.cluster.local
+        isDefault: true
+        editable: false
+        jsonData:
+          timeInterval: 15s
+
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://loki.monitoring.svc.cluster.local:3100
+        isDefault: false
+        editable: false
+
+testFramework:
+  enabled: false
+
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: application
+        orgId: 1
+        folder: Credit Scoring
+        type: file
+        disableDeletion: false
+        editable: false
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards/application
+
+      - name: infrastructure
+        orgId: 1
+        folder: Credit Scoring
+        type: file
+        disableDeletion: false
+        editable: false
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards/infrastructure
+
+      - name: logs
+        orgId: 1
+        folder: Credit Scoring
+        type: file
+        disableDeletion: false
+        editable: false
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards/logs
+
+dashboardsConfigMaps:
+  application: grafana-application-dashboard
+  infrastructure: grafana-infrastructure-dashboard
+  logs: grafana-logs-dashboard

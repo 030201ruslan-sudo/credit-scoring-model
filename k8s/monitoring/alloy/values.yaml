@@ -1,0 +1,158 @@
+crds:
+  create: false
+
+controller:
+  type: deployment
+  replicas: 1
+  hostNetwork: false
+  hostPID: false
+
+rbac:
+  create: false
+
+serviceAccount:
+  create: true
+  name: alloy
+  automountServiceAccountToken: true
+
+configReloader:
+  enabled: false
+
+service:
+  enabled: true
+  type: ClusterIP
+
+ingress:
+  enabled: false
+
+alloy:
+  enableReporting: false
+
+  mounts:
+    varlog: false
+    dockercontainers: false
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi
+
+  securityContext:
+    allowPrivilegeEscalation: false
+    privileged: false
+    runAsNonRoot: true
+    runAsUser: 473
+    runAsGroup: 473
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
+
+  configMap:
+    create: true
+    content: |
+      logging {
+        level = "info"
+        format = "logfmt"
+      }
+
+      discovery.kubernetes "application" {
+        role = "pod"
+
+        namespaces {
+          names = [
+            "credit-scoring",
+            "credit-scoring-staging",
+          ]
+        }
+      }
+
+      discovery.relabel "application" {
+        targets = discovery.kubernetes.application.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app"]
+          regex = "credit-scoring-backend|credit-scoring-frontend"
+          action = "keep"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          regex = "backend|frontend"
+          action = "keep"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_phase"]
+          regex = "Running"
+          action = "keep"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label = "namespace"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label = "pod"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label = "container"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app"]
+          target_label = "app"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          regex = "credit-scoring"
+          target_label = "environment"
+          replacement = "production"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          regex = "credit-scoring-staging"
+          target_label = "environment"
+          replacement = "staging"
+        }
+
+        rule {
+          target_label = "job"
+          replacement = "credit-scoring"
+        }
+      }
+
+      loki.source.kubernetes "application" {
+        targets = discovery.relabel.application.output
+        forward_to = [loki.process.application.receiver]
+      }
+
+      loki.process "application" {
+        forward_to = [loki.write.local.receiver]
+
+        stage.drop {
+          expression = "GET /health HTTP/1[.]1.*200 OK"
+          drop_counter_reason = "health_probe"
+        }
+
+        stage.drop {
+          expression = "(?i)(api[_-]?key|authorization|password|bearer|access[_-]?token|refresh[_-]?token)"
+          drop_counter_reason = "potential_secret"
+        }
+      }
+
+      loki.write "local" {
+        endpoint {
+          url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }

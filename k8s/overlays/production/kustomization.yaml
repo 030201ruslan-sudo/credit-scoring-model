@@ -18,4 +18,4 @@ images:
     newTag: v6
 
   - name: credit-scoring-frontend
-    newTag: v4
+    newTag: v5

@@ -1,7 +1,22 @@
+import logging
 import os
 
 import requests
 import streamlit as st
+
+# Настройка логирования
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+)
+
+logger = logging.getLogger("credit-scoring-frontend")
+logger.setLevel(logging.INFO)
+
+if "logging_initialized" not in st.session_state:
+    logger.info("Frontend application initialized")
+    st.session_state["logging_initialized"] = True
+
 
 # Адрес backend и ключ авторизации
 API_URL = os.getenv("API_URL", "http://127.0.0.1:8001")
@@ -76,6 +91,8 @@ with st.form("client_form"):
 
 # Отправляем запрос в backend
 if submitted:
+    logger.info("Prediction request started")
+
     try:
         response = requests.post(
             API_URL + "/predict",
@@ -89,6 +106,8 @@ if submitted:
 
             probability = result["default_probability"]
             prediction = result["default_prediction"]
+
+            logger.info("Prediction request completed")
 
             st.subheader("Результат прогнозирования")
 
@@ -108,9 +127,21 @@ if submitted:
                 st.success("Модель не прогнозирует дефолт клиента.")
 
         else:
+            if response.status_code >= 500:
+                logger.error(
+                    "Backend request failed: HTTP %s",
+                    response.status_code
+                )
+            else:
+                logger.warning(
+                    "Prediction request rejected: HTTP %s",
+                    response.status_code
+                )
+
             st.error(f"Ошибка API: {response.status_code}")
 
     except requests.exceptions.RequestException:
+        logger.error("Backend request failed")
         st.error("Не удалось подключиться к backend.")
 
 st.caption("Учебный проект. Прогноз не является решением о выдаче кредита.")

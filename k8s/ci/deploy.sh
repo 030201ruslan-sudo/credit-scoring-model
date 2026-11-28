@@ -20,7 +20,7 @@ fi
 # Развертываем образы из CI/CD
 kubectl kustomize "k8s/overlays/$ENVIRONMENT" \
     | sed 's|image: credit-scoring-backend:v6|image: credit-scoring-backend:ci|' \
-    | sed 's|image: credit-scoring-frontend:v4|image: credit-scoring-frontend:ci|' \
+    | sed 's|image: credit-scoring-frontend:v5|image: credit-scoring-frontend:ci|' \
     | kubectl apply -f -
 
 # Проверяем развертывание
