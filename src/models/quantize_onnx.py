@@ -1,14 +1,13 @@
 import os
-import onnx
 
-from onnxruntime.quantization import quantize_dynamic, QuantType
-
-import pandas as pd
-import numpy as np
 import joblib
+import numpy as np
+import onnx
 import onnxruntime as ort
+import pandas as pd
+from onnxruntime.quantization import QuantType, quantize_dynamic
+from sklearn.metrics import f1_score, precision_score, recall_score, roc_auc_score
 
-from sklearn.metrics import roc_auc_score, precision_score, recall_score, f1_score
 from src.features.build_features import build_features
 
 # Выполняем квантование модели

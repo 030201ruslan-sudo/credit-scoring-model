@@ -1,11 +1,12 @@
 import time
-import torch
-import pandas as pd
-import numpy as np
-import joblib
-import onnxruntime as ort
 
+import joblib
+import numpy as np
+import onnxruntime as ort
+import pandas as pd
+import torch
 from torch import nn
+
 from src.features.build_features import build_features
 
 # Используем один поток для сравнения

@@ -1,12 +1,13 @@
 import os
 import secrets
+
 import joblib
-import pandas as pd
 import numpy as np
 import onnxruntime as ort
-
+import pandas as pd
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
+
 from src.features.build_features import build_features
 
 app = FastAPI()

@@ -1,6 +1,7 @@
 
 import pandas as pd
 from scipy.stats import ks_2samp
+
 from src.monitoring.psi import calculate_psi
 
 # Загружаем данные

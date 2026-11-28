@@ -292,6 +292,18 @@ jobs:
       - name: Test Production
         run: bash k8s/ci/smoke-test.sh credit-scoring
 
+      - name: Test network policies
+        run: |
+          kubectl get daemonsets -n kube-system
+
+          kubectl get daemonset kindnet -n kube-system \
+            -o jsonpath='{.spec.template.spec.containers[*].image}'
+
+          echo
+          sleep 15
+
+          bash k8s/ci/test-network-policies.sh
+
       - name: Monitor application
         run: |
           set -o pipefail

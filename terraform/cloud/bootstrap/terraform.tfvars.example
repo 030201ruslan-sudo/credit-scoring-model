@@ -1,0 +1,3 @@
+cloud_id          = "your-cloud-id"
+folder_id         = "your-folder-id"
+state_bucket_name = "credit-scoring-state-your-unique-id"

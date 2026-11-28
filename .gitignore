@@ -39,3 +39,14 @@ crash.log
 /reports/
 
 /.venv-loadtest/
+
+# Cloud Terraform local configuration
+/terraform/cloud/backend.tf
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.tfstate
+*.tfstate.*
+.terraform/
+crash.log
+crash.*.log

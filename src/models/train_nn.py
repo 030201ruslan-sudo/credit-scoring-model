@@ -1,15 +1,13 @@
-from sklearn.preprocessing import StandardScaler, OneHotEncoder
-from sklearn.compose import ColumnTransformer
-from sklearn.metrics import roc_auc_score, precision_score, recall_score, f1_score
-
-import pandas as pd
-import numpy as np
-import torch
-
-from torch import nn
-from src.features.build_features import build_features
-
 import joblib
+import numpy as np
+import pandas as pd
+import torch
+from sklearn.compose import ColumnTransformer
+from sklearn.metrics import f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from torch import nn
+
+from src.features.build_features import build_features
 
 # Фиксируем случайность
 torch.manual_seed(42)

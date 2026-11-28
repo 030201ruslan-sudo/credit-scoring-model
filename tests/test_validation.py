@@ -1,8 +1,8 @@
 import pandas as pd
 import pytest
 from pandera.errors import SchemaError
-from src.data.validation import schema
 
+from src.data.validation import schema
 
 # Создаем небольшую таблицу для тестирования
 df = pd.DataFrame({

@@ -1,0 +1,9 @@
+cloud_id     = "your-cloud-id"
+folder_id    = "your-folder-id"
+zone         = "ru-central1-a"
+project_name = "credit-scoring"
+enable_gpu   = false
+
+admin_cidr = "203.0.113.10/32"
+
+artifacts_bucket_name = "credit-scoring-artifacts-your-unique-id"
