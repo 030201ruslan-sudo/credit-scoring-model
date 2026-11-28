@@ -37,3 +37,5 @@ mlflow.db
 *.tfvars.json
 crash.log
 /reports/
+
+/.venv-loadtest/
