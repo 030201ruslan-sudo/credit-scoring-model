@@ -127,7 +127,7 @@ with requests.Session() as session:
 
             probability = float(result["default_probability"])
 
-            if not (prediction in [0, 1]):
+            if prediction not in [0, 1]:
                 raise ValueError('Не выполнено условие: prediction in [0, 1]')
             if not (np.isfinite(probability)):
                 raise ValueError('Не выполнено условие: np.isfinite(probability)')
