@@ -9,10 +9,14 @@ output_dir = Path("data/monitoring/ab")
 
 df = pd.read_csv(output_dir / "ab_results.csv")
 
-assert len(df) == 6000
-assert df["client_id"].nunique() == 6000
-assert (df["status_code"] == 200).all()
-assert df["error"].isna().all()
+if not (len(df) == 6000):
+    raise ValueError('Не выполнено условие: len(df) == 6000')
+if not (df['client_id'].nunique() == 6000):
+    raise ValueError("Не выполнено условие: df['client_id'].nunique() == 6000")
+if not ((df['status_code'] == 200).all()):
+    raise ValueError("Не выполнено условие: (df['status_code'] == 200).all()")
+if not (df['error'].isna().all()):
+    raise ValueError("Не выполнено условие: df['error'].isna().all()")
 
 latency_a = df[
     df["model_version"] == "A"
@@ -22,14 +26,20 @@ latency_b = df[
     df["model_version"] == "B"
 ]["latency_ms"].to_numpy()
 
-assert len(latency_a) == 3038
-assert len(latency_b) == 2962
+if not (len(latency_a) == 3038):
+    raise ValueError('Не выполнено условие: len(latency_a) == 3038')
+if not (len(latency_b) == 2962):
+    raise ValueError('Не выполнено условие: len(latency_b) == 2962')
 
-assert np.isfinite(latency_a).all()
-assert np.isfinite(latency_b).all()
+if not (np.isfinite(latency_a).all()):
+    raise ValueError('Не выполнено условие: np.isfinite(latency_a).all()')
+if not (np.isfinite(latency_b).all()):
+    raise ValueError('Не выполнено условие: np.isfinite(latency_b).all()')
 
-assert (latency_a > 0).all()
-assert (latency_b > 0).all()
+if not ((latency_a > 0).all()):
+    raise ValueError('Не выполнено условие: (latency_a > 0).all()')
+if not ((latency_b > 0).all()):
+    raise ValueError('Не выполнено условие: (latency_b > 0).all()')
 
 alpha = 0.05
 n_bootstrap = 5000

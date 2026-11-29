@@ -18,8 +18,10 @@ output_dir = Path("data/monitoring/ab")
 
 df = pd.read_csv(output_dir / "ab_results.csv")
 
-assert len(df) == 6000
-assert df["client_id"].nunique() == 6000
+if not (len(df) == 6000):
+    raise ValueError('Не выполнено условие: len(df) == 6000')
+if not (df['client_id'].nunique() == 6000):
+    raise ValueError("Не выполнено условие: df['client_id'].nunique() == 6000")
 
 results = []
 confusion_results = []

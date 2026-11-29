@@ -74,7 +74,8 @@ for scenario in scenarios:
 
             value = float(metric["value"])
 
-            assert np.isfinite(value)
+            if not (np.isfinite(value)):
+                raise ValueError('Не выполнено условие: np.isfinite(value)')
 
             results.append({
                 "scenario": scenario,

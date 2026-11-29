@@ -9,10 +9,14 @@ df = pd.read_csv(output_dir / "ab_results.csv")
 
 alpha = 0.05
 
-assert len(df) == 6000
-assert df["client_id"].nunique() == 6000
-assert (df["status_code"] == 200).all()
-assert df["error"].isna().all()
+if not (len(df) == 6000):
+    raise ValueError('Не выполнено условие: len(df) == 6000')
+if not (df['client_id'].nunique() == 6000):
+    raise ValueError("Не выполнено условие: df['client_id'].nunique() == 6000")
+if not ((df['status_code'] == 200).all()):
+    raise ValueError("Не выполнено условие: (df['status_code'] == 200).all()")
+if not (df['error'].isna().all()):
+    raise ValueError("Не выполнено условие: df['error'].isna().all()")
 
 # Проверяем распределение клиентов
 counts = df["model_version"].value_counts()

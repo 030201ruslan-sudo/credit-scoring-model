@@ -42,7 +42,8 @@ for name in datasets:
     X = preprocessor.transform(X)
     X = X.astype(np.float32)
 
-    assert np.isfinite(X).all()
+    if not (np.isfinite(X).all()):
+        raise ValueError('Не выполнено условие: np.isfinite(X).all()')
 
     # Получаем прогноз модели
     outputs = session.run(
@@ -52,14 +53,17 @@ for name in datasets:
 
     logits = outputs.ravel()
 
-    assert np.isfinite(logits).all()
+    if not (np.isfinite(logits).all()):
+        raise ValueError('Не выполнено условие: np.isfinite(logits).all()')
 
     probabilities = 1 / (1 + np.exp(-logits))
 
     predictions = (probabilities >= 0.5).astype(int)
 
-    assert len(predictions) == len(data)
-    assert np.isfinite(probabilities).all()
+    if not (len(predictions) == len(data)):
+        raise ValueError('Не выполнено условие: len(predictions) == len(data)')
+    if not (np.isfinite(probabilities).all()):
+        raise ValueError('Не выполнено условие: np.isfinite(probabilities).all()')
 
     # Сохраняем прогнозы и целевые значения
     result = pd.DataFrame({

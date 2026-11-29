@@ -1,5 +1,8 @@
 import argparse
-import subprocess
+import shutil
+
+# Используем subprocess только для фиксированных команд kubectl
+import subprocess  # nosec B404
 import time
 from pathlib import Path
 
@@ -13,32 +16,56 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--limit", type=int, default=6000)
 args = parser.parse_args()
 
-assert 1 <= args.limit <= 6000
+if not (1 <= args.limit <= 6000):
+    raise ValueError('Не выполнено условие: 1 <= args.limit <= 6000')
 
 url = "http://127.0.0.1:18080"
 
 output_dir = Path("data/monitoring/ab")
 output_dir.mkdir(parents=True, exist_ok=True)
 
+# Проверяем наличие kubectl
+kubectl = shutil.which("kubectl")
+
+if kubectl is None:
+    raise RuntimeError("kubectl не найден")
+
+kubectl = str(Path(kubectl).resolve())
+
+# Проверяем контекст Kubernetes
+context = subprocess.check_output(  # nosec B603
+    [kubectl, "config", "current-context"],
+    text=True,
+    timeout=15
+).strip()
+
+if context != "minikube":
+    raise RuntimeError("Необходимо выбрать контекст minikube")
+
 # Получаем API-ключ из Staging
-api_key = subprocess.check_output(
+# Команда содержит фиксированные аргументы и не использует shell
+api_key = subprocess.check_output(  # nosec B603
     [
-        "kubectl", "exec",
+        kubectl, "exec",
         "-n", "credit-scoring-staging",
         "deployment/credit-scoring-backend",
         "--", "python", "-c",
         "import os; print(os.environ['API_KEY'])"
     ],
-    text=True
+    text=True,
+    timeout=30
 ).strip()
 
-assert api_key
+if not (api_key):
+    raise ValueError('Не выполнено условие: api_key')
 
 # Загружаем тестовые данные
 df = pd.read_csv("data/processed/test.csv")
 
-assert df.shape == (6000, 25)
-assert df["ID"].nunique() == 6000
+if not (df.shape == (6000, 25)):
+    raise ValueError('Не выполнено условие: df.shape == (6000, 25)')
+if not (df['ID'].nunique() == 6000):
+    raise ValueError("Не выполнено условие: df['ID'].nunique() == 6000")
 
 target = "default.payment.next.month"
 
@@ -93,16 +120,21 @@ with requests.Session() as session:
 
             result = response.json()
 
-            assert result["model_version"] == expected_version
+            if not (result['model_version'] == expected_version):
+                raise ValueError("Не выполнено условие: result['model_version'] == expected_version")
 
             prediction = int(result["default_prediction"])
 
             probability = float(result["default_probability"])
 
-            assert prediction in [0, 1]
-            assert np.isfinite(probability)
-            assert 0 <= probability <= 1
-            assert prediction == int(probability >= 0.5)
+            if not (prediction in [0, 1]):
+                raise ValueError('Не выполнено условие: prediction in [0, 1]')
+            if not (np.isfinite(probability)):
+                raise ValueError('Не выполнено условие: np.isfinite(probability)')
+            if not (0 <= probability <= 1):
+                raise ValueError('Не выполнено условие: 0 <= probability <= 1')
+            if not (prediction == int(probability >= 0.5)):
+                raise ValueError('Не выполнено условие: prediction == int(probability >= 0.5)')
 
         except (
             requests.RequestException,
@@ -167,8 +199,11 @@ print(
 
 print("\nРезультаты сохранены:", output_path)
 
-assert results["client_id"].nunique() == len(df)
-assert len(results) == len(df)
-assert len(successful) == len(df), "Обнаружены ошибки запросов"
+if not (results['client_id'].nunique() == len(df)):
+    raise ValueError("Не выполнено условие: results['client_id'].nunique() == len(df)")
+if not (len(results) == len(df)):
+    raise ValueError('Не выполнено условие: len(results) == len(df)')
+if not (len(successful) == len(df)):
+    raise ValueError('Обнаружены ошибки запросов')
 
 print("Эксперимент успешно завершен")

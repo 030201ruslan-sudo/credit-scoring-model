@@ -42,13 +42,14 @@ categorical_columns = [
 target = "default.payment.next.month"
 
 # Проверяем структуру эталонных данных
-assert len(reference) == 24000
+if not (len(reference) == 24000):
+    raise ValueError('Не выполнено условие: len(reference) == 24000')
 
-assert set(reference.columns) == set(
-    numerical_columns + categorical_columns + [target]
-)
+if not (set(reference.columns) == set(numerical_columns + categorical_columns + [target])):
+    raise ValueError('Не выполнено условие: set(reference.columns) == set(numerical_columns + categorical_columns + [target])')
 
-assert reference.isna().sum().sum() == 0
+if not (reference.isna().sum().sum() == 0):
+    raise ValueError('Не выполнено условие: reference.isna().sum().sum() == 0')
 
 # Сохраняем эталонную выборку
 folder = Path("data/monitoring")

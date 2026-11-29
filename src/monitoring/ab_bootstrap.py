@@ -16,16 +16,22 @@ output_dir = Path("data/monitoring/ab")
 
 df = pd.read_csv(output_dir / "ab_results.csv")
 
-assert len(df) == 6000
-assert df["client_id"].nunique() == 6000
-assert (df["status_code"] == 200).all()
-assert df["error"].isna().all()
+if not (len(df) == 6000):
+    raise ValueError('Не выполнено условие: len(df) == 6000')
+if not (df['client_id'].nunique() == 6000):
+    raise ValueError("Не выполнено условие: df['client_id'].nunique() == 6000")
+if not ((df['status_code'] == 200).all()):
+    raise ValueError("Не выполнено условие: (df['status_code'] == 200).all()")
+if not (df['error'].isna().all()):
+    raise ValueError("Не выполнено условие: df['error'].isna().all()")
 
 group_a = df[df["model_version"] == "A"]
 group_b = df[df["model_version"] == "B"]
 
-assert len(group_a) == 3038
-assert len(group_b) == 2962
+if not (len(group_a) == 3038):
+    raise ValueError('Не выполнено условие: len(group_a) == 3038')
+if not (len(group_b) == 2962):
+    raise ValueError('Не выполнено условие: len(group_b) == 2962')
 
 # Подготавливаем данные
 y_a = group_a["target"].to_numpy()
