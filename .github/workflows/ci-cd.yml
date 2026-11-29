@@ -87,7 +87,7 @@ jobs:
           umask 077
           printf '%s\n' "$DVC_CONFIG" > .dvc/config.local
           trap 'rm -f .dvc/config.local' EXIT
-          dvc pull -r gdrive models/credit_nn.onnx models/preprocessor.pkl
+          dvc pull -r gdrive models/credit_model.pkl models/credit_nn.onnx models/preprocessor.pkl
 
       - name: Check code quality
         run: ruff check src/ tests/ frontend/ --select E4,E7,E9,F

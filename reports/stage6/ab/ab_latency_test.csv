@@ -1,0 +1,2 @@
+test,statistic,p_value,alpha,reject_h0
+mann_whitney_u,5132397.0,3.801649218802855e-21,0.05,True

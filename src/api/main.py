@@ -3,15 +3,17 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 
-import joblib
 import numpy as np
-import onnxruntime as ort
 import pandas as pd
 from fastapi import FastAPI, Header, HTTPException, Request
 from prometheus_client import start_http_server
 from pydantic import BaseModel, Field
 
 from src.api.metrics import (
+    AB_INFERENCE_DURATION,
+    AB_INFERENCE_ERRORS,
+    AB_PREDICTIONS,
+    AB_REQUESTS,
     HTTP_DURATION,
     HTTP_IN_PROGRESS,
     HTTP_REQUESTS,
@@ -20,6 +22,15 @@ from src.api.metrics import (
     MODEL_PREDICTIONS,
 )
 from src.features.build_features import build_features
+from src.models.ab_models import (
+    model_b as session,
+)
+from src.models.ab_models import (
+    predict_a,
+    predict_b,
+    preprocessor,
+)
+from src.models.ab_router import get_model_version
 
 
 # Запускаем отдельный сервер метрик
@@ -95,13 +106,7 @@ async def collect_metrics(request: Request, call_next):
 # Получаем ключ из переменной окружения
 API_KEY = os.getenv("API_KEY")
 
-# Загружаем модель и предобработчик
-preprocessor = joblib.load("models/preprocessor.pkl")
-
-session = ort.InferenceSession(
-    "models/credit_nn.onnx",
-    providers=["CPUExecutionProvider"]
-)
+# Модель и предобработчик загружаются в ab_models.py
 
 
 # Данные клиента
@@ -187,4 +192,67 @@ def predict(data: ClientData, x_api_key: str = Header(default="")):
     return {
         "default_prediction": prediction,
         "default_probability": probability
+    }
+
+
+# Данные клиента для A/B-тестирования
+class ABClientData(ClientData):
+    client_id: int = Field(gt=0)
+
+
+# Прогноз с выбором версии модели
+@app.post("/predict/ab")
+def predict_ab(data: ABClientData, x_api_key: str = Header(default="")):
+
+    # Проверяем API-ключ
+    if not API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="API key is not configured"
+        )
+
+    if not secrets.compare_digest(
+        x_api_key.encode(), API_KEY.encode()
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid API key"
+        )
+
+    # Определяем версию модели
+    version = get_model_version(data.client_id)
+
+    df = pd.DataFrame([
+        data.model_dump(exclude={"client_id"})
+    ])
+
+    AB_REQUESTS.labels(model_version=version).inc()
+
+    # Получаем прогноз выбранной модели
+    try:
+        with AB_INFERENCE_DURATION.labels(
+            model_version=version
+        ).time():
+
+            if version == "A":
+                predictions, probabilities = predict_a(df)
+            else:
+                predictions, probabilities = predict_b(df)
+
+    except Exception:
+        AB_INFERENCE_ERRORS.labels(
+            model_version=version
+        ).inc()
+
+        raise
+
+    AB_PREDICTIONS.labels(
+        model_version=version,
+        prediction=str(int(predictions[0]))
+    ).inc()
+
+    return {
+        "default_prediction": int(predictions[0]),
+        "default_probability": float(probabilities[0]),
+        "model_version": version
     }

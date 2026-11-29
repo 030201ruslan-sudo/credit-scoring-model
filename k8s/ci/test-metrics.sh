@@ -48,7 +48,11 @@ names = [
     "http_requests_in_progress",
     "model_predictions_total",
     "model_inference_duration_seconds_count",
-    "model_inference_errors_total"
+    "model_inference_errors_total",
+    "ab_requests_total",
+    "ab_predictions_total",
+    "ab_inference_duration_seconds_count",
+    "ab_inference_errors_total"
 ]
 
 for name in names:

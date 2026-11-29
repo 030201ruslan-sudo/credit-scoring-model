@@ -1,0 +1,533 @@
+
+{
+  "id": null,
+  "uid": "credit-scoring-ml-quality",
+  "title": "Credit Scoring - ML Quality and Drift Monitoring",
+  "description": "Мониторинг качества модели на экспериментальных данных",
+  "tags": ["credit-scoring", "ml", "drift", "experiment"],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "15s",
+  "timezone": "browser",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "scenario",
+        "label": "Scenario",
+        "type": "custom",
+        "query": "normal,data_drift,concept_drift",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Exporter Status",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 4},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"ml-monitoring-exporter\",environment=\"experiment\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "Exporter"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {"text": "DOWN", "color": "red"},
+                "1": {"text": "UP", "color": "green"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Monitoring Report Age",
+      "description": "Возраст самого старого из четырех отчетов мониторинга",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 4},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(time() - ml_monitoring_last_run_timestamp_seconds{environment=\"experiment\"}) / 3600",
+          "instant": true,
+          "range": false,
+          "legendFormat": "Report age"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {"unit": "h", "decimals": 2},
+        "overrides": []
+      },
+      "options": {"graphMode": "none"}
+    },
+    {
+      "id": 3,
+      "title": "Data Drift Status",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 4, "w": 8, "h": 5},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_data_drift_detected{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {"text": "Not detected", "color": "green"},
+                "1": {"text": "Detected", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 4,
+      "title": "Drifted Features Share",
+      "description": "Data Drift определяется при доле изменившихся признаков от 50%",
+      "type": "bargauge",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 8, "y": 4, "w": 8, "h": 5},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_data_drift_share{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 2,
+          "color": {"mode": "thresholds"},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "red", "value": 0.5}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {"orientation": "horizontal"}
+    },
+    {
+      "id": 5,
+      "title": "Drifted Features Count",
+      "type": "bargauge",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 16, "y": 4, "w": 8, "h": 5},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_drifted_features{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 23,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {"orientation": "horizontal"}
+    },
+    {
+      "id": 6,
+      "title": "Prediction Drift Score",
+      "description": "Сравнение расстояний между распределениями с порогом обнаружения дрифта",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 9, "w": 16, "h": 8},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_prediction_drift_score{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "legendFormat": "{{scenario}} - {{column}}",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "max(ml_prediction_drift_threshold{environment=\"experiment\",scenario=~\"${scenario:regex}\"})",
+          "legendFormat": "Threshold",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {"min": 0, "decimals": 4},
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Prediction Drift Status",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 16, "y": 9, "w": 8, "h": 8},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_prediction_drift_detected{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {"text": "Not detected", "color": "green"},
+                "1": {"text": "Detected", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 8,
+      "title": "Concept Drift Status",
+      "description": "Проверка выполнялась только для сценария concept_drift",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 17, "w": 12, "h": 5},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_concept_drift_detected{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Not evaluated",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {"text": "Not detected", "color": "green"},
+                "1": {"text": "Detected", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 9,
+      "title": "Concept Drift p-value",
+      "description": "p-value точного теста Мак-Немара в синтетическом эксперименте",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 17, "w": 12, "h": 5},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_concept_drift_p_value{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "sci",
+          "decimals": 3,
+          "noValue": "Not evaluated"
+        },
+        "overrides": []
+      },
+      "options": {"graphMode": "none"}
+    },
+    {
+      "id": 10,
+      "title": "ROC-AUC",
+      "type": "bargauge",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 22, "w": 12, "h": 7},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_model_roc_auc{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "decimals": 4,
+          "color": {"mode": "fixed", "fixedColor": "blue"}
+        },
+        "overrides": []
+      },
+      "options": {"orientation": "horizontal"}
+    },
+    {
+      "id": 11,
+      "title": "Accuracy",
+      "type": "bargauge",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 22, "w": 12, "h": 7},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_model_accuracy{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "decimals": 4,
+          "color": {"mode": "fixed", "fixedColor": "blue"}
+        },
+        "overrides": []
+      },
+      "options": {"orientation": "horizontal"}
+    },
+    {
+      "id": 12,
+      "title": "Precision",
+      "type": "bargauge",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 29, "w": 12, "h": 7},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_model_precision{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "decimals": 4,
+          "color": {"mode": "fixed", "fixedColor": "blue"}
+        },
+        "overrides": []
+      },
+      "options": {"orientation": "horizontal"}
+    },
+    {
+      "id": 13,
+      "title": "Recall",
+      "type": "bargauge",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 29, "w": 12, "h": 7},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_model_recall{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "decimals": 4,
+          "color": {"mode": "fixed", "fixedColor": "blue"}
+        },
+        "overrides": []
+      },
+      "options": {"orientation": "horizontal"}
+    },
+    {
+      "id": 14,
+      "title": "F1-score",
+      "type": "bargauge",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 36, "w": 12, "h": 7},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_model_f1{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "decimals": 4,
+          "color": {"mode": "fixed", "fixedColor": "blue"}
+        },
+        "overrides": []
+      },
+      "options": {"orientation": "horizontal"}
+    },
+    {
+      "id": 15,
+      "title": "Log Loss",
+      "description": "Чем меньше значение Log Loss, тем лучше",
+      "type": "bargauge",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 36, "w": 12, "h": 7},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_model_log_loss{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 4,
+          "color": {"mode": "fixed", "fixedColor": "blue"}
+        },
+        "overrides": []
+      },
+      "options": {"orientation": "horizontal"}
+    },
+    {
+      "id": 16,
+      "title": "ROC-AUC Drop",
+      "description": "Снижение ROC-AUC относительно normal. Порог деградации 0.05",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 43, "w": 12, "h": 5},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_model_roc_auc_drop{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 4
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 17,
+      "title": "Model Performance Decay",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 43, "w": 12, "h": 5},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ml_model_performance_decay{environment=\"experiment\",scenario=~\"${scenario:regex}\"}",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {"text": "Stable", "color": "green"},
+                "1": {"text": "Degradation", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    }
+  ]
+}

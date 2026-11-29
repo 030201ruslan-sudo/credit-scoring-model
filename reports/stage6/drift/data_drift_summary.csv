@@ -1,0 +1,4 @@
+scenario,drifted_columns,total_columns,drift_share,drift_detected
+normal,0,23,0.0,False
+data_drift,14,23,0.6086956521739131,True
+concept_drift,0,23,0.0,False

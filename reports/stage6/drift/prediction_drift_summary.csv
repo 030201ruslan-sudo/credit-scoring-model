@@ -1,0 +1,7 @@
+scenario,column,method,threshold,drift_score
+normal,probability,Wasserstein distance (normed),0.1,0.012645772119258578
+normal,prediction,Jensen-Shannon distance,0.1,0.003167782620795354
+data_drift,probability,Wasserstein distance (normed),0.1,0.05393662938409807
+data_drift,prediction,Jensen-Shannon distance,0.1,0.00905924621274898
+concept_drift,probability,Wasserstein distance (normed),0.1,0.012645772119258578
+concept_drift,prediction,Jensen-Shannon distance,0.1,0.003167782620795354

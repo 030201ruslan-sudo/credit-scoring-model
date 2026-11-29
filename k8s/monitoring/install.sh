@@ -38,6 +38,10 @@ echo "=== Создаем пространство имен ==="
 
 kubectl apply -f "$MONITORING/namespace.yaml"
 
+echo "=== Устанавливаем ML Monitoring Exporter ==="
+
+bash "$MONITORING/ml-exporter/install.sh"
+
 echo "=== Устанавливаем Prometheus ==="
 
 helm upgrade --install prometheus \
@@ -119,7 +123,7 @@ fi
 
 echo "=== Подключаем дашборды Grafana ==="
 
-for DASHBOARD in application infrastructure logs; do
+for DASHBOARD in application infrastructure logs ml-quality; do
 
     kubectl create configmap "grafana-$DASHBOARD-dashboard" \
         -n monitoring \

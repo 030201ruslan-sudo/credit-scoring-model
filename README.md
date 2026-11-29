@@ -1598,3 +1598,721 @@ Loki:
 - Удаление данных по истечении срока хранения не проверялось.
 - Высокая доступность мониторинга в облаке не проверялась.
 - Визуальная проверка всех панелей отдельно не зафиксирована.
+
+## Этап 6. Мониторинг дрифта и управление моделями
+
+На данном этапе реализован мониторинг качества данных и моделей с использованием Evidently AI, Prometheus и Grafana. Также реализован механизм A/B-тестирования двух версий модели кредитного скоринга.
+
+### Архитектура ML-мониторинга
+
+```mermaid
+flowchart TD
+    A[Reference Dataset] --> C[Evidently AI]
+    B[Current Dataset] --> C
+    C --> D[Data Drift]
+    C --> E[Prediction Drift]
+    C --> F[Model Performance]
+    B --> G[Concept Drift Analysis]
+    D --> H[CSV Reports]
+    E --> H
+    F --> H
+    G --> H
+    C --> I[HTML Reports]
+    H --> J[ML Monitoring Exporter]
+    J --> K[Prometheus]
+    K --> L[Grafana]
+    L --> M[ML Alerts]
+```
+
+Отчеты формируются локально. Агрегированные результаты передаются в Kubernetes через ConfigMap и публикуются отдельным Prometheus Exporter.
+
+Экспериментальные метрики имеют метку `environment="experiment"` и не смешиваются с метриками Production и Staging.
+
+### Используемые инструменты
+
+| Компонент | Назначение |
+|---|---|
+| Evidently AI 0.7.23 | Анализ дрифта и качества |
+| pandas 2.3.3 | Подготовка данных |
+| NumPy 2.2.6 | Вычисления |
+| SciPy 1.15.3 | Статистические методы в окружении Evidently |
+| scikit-learn | Метрики классификации |
+| Prometheus | Сбор метрик |
+| Grafana | Визуализация и алерты |
+| Docker | Контейнеризация ML Exporter |
+| Kubernetes | Развертывание компонентов |
+| FastAPI | A/B API |
+
+Для Evidently создано отдельное виртуальное окружение `.venv-monitoring` из-за несовместимости версий зависимостей основного приложения.
+
+### Подготовка эталонных и текущих данных
+
+| Выборка | Наблюдения | Признаки |
+|---|---:|---:|
+| Reference | 24000 | 23 |
+| Current Normal | 6000 | 23 |
+| Current Data Drift | 6000 | 23 |
+| Current Concept Drift | 6000 | 23 |
+
+Идентификатор клиента исключается из анализа.
+
+Используются 14 числовых и 9 категориальных признаков.
+
+Подготовлены три сценария:
+
+- normal - исходная тестовая выборка;
+- data_drift - искусственное изменение числовых признаков;
+- concept_drift - перемешивание целевой переменной.
+
+В сценарии Concept Drift изменились значения целевой переменной у 2064 наблюдений. Распределение классов сохранилось.
+
+### Data Drift
+
+Для обнаружения изменений используется DataDriftPreset из Evidently AI. Порог доли изменившихся признаков составляет 0.5.
+
+| Сценарий | Изменившиеся признаки | Доля | Drift |
+|---|---:|---:|---|
+| normal | 0 из 23 | 0% | Нет |
+| data_drift | 14 из 23 | 60.87% | Да |
+| concept_drift | 0 из 23 | 0% | Нет |
+
+Data Drift успешно обнаружен в искусственно подготовленном сценарии.
+
+[Результаты Data Drift](reports/stage6/drift/data_drift_summary.csv)
+
+### Prediction Drift
+
+Проверяются распределения предсказанных классов и вероятностей дефолта.
+
+Для вероятностей используется нормализованное расстояние Wasserstein, для классов - расстояние Jensen-Shannon.
+
+| Сценарий | Probability Drift Score | Prediction Drift Score |
+|---|---:|---:|
+| normal | 0.012646 | 0.003168 |
+| data_drift | 0.053937 | 0.009059 |
+| concept_drift | 0.012646 | 0.003168 |
+
+Порог обнаружения дрифта составляет 0.1.
+
+Во всех трех сценариях Prediction Drift не обнаружен.
+
+[Результаты Prediction Drift](reports/stage6/drift/prediction_drift_summary.csv)
+
+### Concept Drift
+
+В экспериментальном сценарии признаки остаются неизменными, а целевая переменная перемешивается.
+
+Для оценки используется снижение ROC-AUC и точный критерий Мак-Немара.
+
+| Показатель | Значение |
+|---|---:|
+| ROC-AUC normal | 0.763551 |
+| ROC-AUC concept_drift | 0.502120 |
+| Снижение ROC-AUC | 0.261430 |
+| p-value | 1.72648e-46 |
+
+Условия обнаружения:
+
+- p-value меньше 0.05;
+- снижение ROC-AUC больше 0.05.
+
+Оба условия выполнены.
+
+Данный метод является экспериментальным индикатором изменения связи признаков с целевой переменной, а не универсальным тестом Concept Drift.
+
+[Результаты Concept Drift](reports/stage6/drift/concept_drift_summary.csv)
+
+### Model Performance Decay
+
+| Метрика | Normal | Data Drift | Concept Drift |
+|---|---:|---:|---:|
+| ROC-AUC | 0.763551 | 0.755866 | 0.502120 |
+| Accuracy | 0.814333 | 0.814833 | 0.706667 |
+| Precision | 0.639581 | 0.647945 | 0.216252 |
+| Recall | 0.367747 | 0.356443 | 0.124341 |
+| F1-score | 0.466986 | 0.459893 | 0.157895 |
+| Log Loss | 0.440518 | 0.445715 | 0.630990 |
+
+Деградация фиксируется при снижении ROC-AUC более чем на 0.05 относительно нормальной тестовой выборки.
+
+Деградация обнаружена в сценарии Concept Drift.
+
+[Результаты мониторинга качества](reports/stage6/drift/model_performance_summary.csv)
+
+### Отчеты Evidently AI
+
+Формируются девять HTML-отчетов:
+
+- три отчета Data Drift;
+- три отчета Prediction Drift;
+- три отчета качества классификации.
+
+Отчеты сохраняются в `data/monitoring/reports/`.
+
+Полные HTML-отчеты не включены в Git. Для их воспроизведения используются скрипты из `src/monitoring/`.
+
+Агрегированные результаты доступны в [reports/stage6/drift](reports/stage6/drift/).
+
+### Интеграция с Prometheus
+
+Для публикации результатов создан отдельный ML Monitoring Exporter.
+
+Основные файлы:
+
+- `src/monitoring/exporter.py`;
+- `Dockerfile.monitoring`;
+- `k8s/monitoring/ml-exporter/`.
+
+Exporter читает CSV-отчеты при запуске и публикует метрики на порту 8002.
+
+| Метрика | Назначение |
+|---|---|
+| ml_data_drift_detected | Наличие Data Drift |
+| ml_data_drift_share | Доля изменившихся признаков |
+| ml_drifted_features | Количество изменившихся признаков |
+| ml_prediction_drift_score | Оценка Prediction Drift |
+| ml_prediction_drift_threshold | Порог Prediction Drift |
+| ml_prediction_drift_detected | Наличие Prediction Drift |
+| ml_concept_drift_detected | Индикатор Concept Drift |
+| ml_concept_drift_p_value | p-value |
+| ml_model_roc_auc | ROC-AUC |
+| ml_model_accuracy | Accuracy |
+| ml_model_precision | Precision |
+| ml_model_recall | Recall |
+| ml_model_f1 | F1-score |
+| ml_model_log_loss | Log Loss |
+| ml_model_roc_auc_drop | Снижение ROC-AUC |
+| ml_model_performance_decay | Индикатор деградации |
+| ml_monitoring_last_run_timestamp_seconds | Время формирования отчетов |
+
+Реализовано 17 семейств ML-метрик и 51 временной ряд.
+
+Exporter работает в отдельном Deployment в namespace monitoring.
+
+Контейнер запускается без root-прав, с файловой системой только для чтения и ограниченными ресурсами.
+
+Доступ к метрикам разрешен Prometheus через Network Policy.
+
+### ML Dashboard в Grafana
+
+Создан дашборд Credit Scoring - ML Quality and Drift Monitoring.
+
+UID: `credit-scoring-ml-quality`.
+
+Дашборд содержит 17 панелей и 18 PromQL-запросов.
+
+Реализована фильтрация по экспериментальным сценариям.
+
+Проверено 126 комбинаций запросов и фильтров через Grafana API.
+
+Для доступа используется port-forward:
+
+```bash
+kubectl port-forward -n monitoring svc/grafana 3000:80
+```
+
+Адрес дашборда:
+
+http://localhost:3000/d/credit-scoring-ml-quality
+
+### Алерты ML-мониторинга
+
+| Алерт | Условие | Severity |
+|---|---|---|
+| MLDataDriftDetected | Обнаружен Data Drift | warning |
+| MLPredictionDriftDetected | Обнаружен Prediction Drift | warning |
+| MLConceptDriftDetected | Обнаружен Concept Drift | critical |
+| MLPerformanceDecay | Деградация качества | critical |
+| MLMonitoringExporterDown | Exporter недоступен | critical |
+| MLMonitoringReportsStale | Возраст отчетов более 24 часов | warning |
+
+Вместе с предыдущим этапом настроено 14 правил Grafana Alerting.
+
+Для проверки ML Exporter временно отключался. Подтвержден переход алерта из нормального состояния в Pending, Firing и обратно после восстановления Exporter.
+
+Инструкции по реагированию на инциденты находятся в [INCIDENT_RUNBOOK.md](k8s/monitoring/INCIDENT_RUNBOOK.md).
+
+### Управление версиями моделей
+
+Для A/B-тестирования используются две версии модели.
+
+| Версия | Алгоритм | Файл |
+|---|---|---|
+| A | Logistic Regression | models/credit_model.pkl |
+| B | Neural Network ONNX FP32 | models/credit_nn.onnx |
+
+Для модели B используется сохраненный препроцессор `models/preprocessor.pkl`.
+
+Все три файла загружаются из DVC при сборке Docker-образа backend.
+
+Контрольные суммы файлов внутри Docker совпадают с локальными оригиналами.
+
+Backend v7 содержит обе модели.
+
+### Реализация A/B-тестирования
+
+```mermaid
+flowchart TD
+    A[Client Request] --> B[FastAPI]
+    B --> C[API Authentication]
+    C --> D[POST /predict/ab]
+    D --> E[SHA-256 Client ID]
+    E --> F[Model A - Logistic Regression]
+    E --> G[Model B - Neural Network ONNX]
+    F --> H[Prediction Response]
+    G --> H
+    F --> I[Prometheus Metrics]
+    G --> I
+```
+
+Распределение клиентов выполняется по SHA-256 хешу идентификатора клиента.
+
+Остаток от деления числового значения хеша на 100 используется для назначения модели:
+
+- значения от 0 до 49 - модель A;
+- значения от 50 до 99 - модель B.
+
+Один идентификатор всегда направляется к одной и той же модели.
+
+Основные файлы реализации:
+
+- `src/models/ab_models.py` - загрузка моделей и прогнозирование;
+- `src/models/ab_router.py` - распределение клиентов;
+- `src/api/main.py` - API для A/B-тестирования;
+- `src/api/metrics.py` - метрики;
+- `tests/test_ab.py` - автоматические тесты.
+
+Endpoint `/predict/ab` возвращает прогноз, вероятность дефолта и версию модели.
+
+Обычный endpoint `/predict` продолжает использовать нейронную сеть ONNX. Формат ответа не изменился.
+
+Для мониторинга A/B добавлены четыре семейства метрик:
+
+- ab_requests_total;
+- ab_predictions_total;
+- ab_inference_duration_seconds;
+- ab_inference_errors_total.
+
+Идентификаторы клиентов не используются в метках Prometheus.
+
+Backend v7 развернут в Kubernetes.
+
+| Окружение | Backend | Реплики | Frontend |
+|---|---|---:|---|
+| Staging | v7 | 1 | v5 |
+| Production | v7 | 2 | v5 |
+
+Обновление выполнено через Rolling Update.
+
+### Методология A/B-эксперимента
+
+Эксперимент проведен через Staging API на исторической тестовой выборке.
+
+| Параметр | Значение |
+|---|---|
+| Количество наблюдений | 6000 |
+| Целевое распределение | 50/50 |
+| Группа A | 3038 |
+| Группа B | 2962 |
+| Основная метрика | ROC-AUC |
+| Порог классификации | 0.5 |
+| Уровень значимости | 0.05 |
+| Random seed | 42 |
+| Bootstrap | 5000 повторений |
+
+Каждое наблюдение направляется только в одну группу. Фактический класс не передается в API.
+
+Запросы выполняются последовательно без автоматических повторных попыток.
+
+Production в эксперименте не участвовал.
+
+Перед основным экспериментом выполнен пробный запуск на 100 наблюдениях. Все запросы завершились успешно.
+
+### Результаты A/B-эксперимента
+
+| Показатель | Модель A | Модель B |
+|---|---:|---:|
+| Количество запросов | 3038 | 2962 |
+| Успешные запросы | 3038 | 2962 |
+| Ошибки | 0 | 0 |
+| Accuracy | 0.805464 | 0.820054 |
+| Precision | 0.639860 | 0.656489 |
+| Recall | 0.272727 | 0.393293 |
+| F1-score | 0.382445 | 0.491897 |
+| ROC-AUC | 0.732013 | 0.772561 |
+| Log Loss | 0.457945 | 0.435250 |
+
+Продолжительность эксперимента составила 30.045 секунды.
+
+![Сравнение качества моделей](reports/stage6/figures/ab_quality.png)
+
+![ROC-кривые](reports/stage6/figures/ab_roc_curves.png)
+
+[Агрегированные результаты](reports/stage6/ab/ab_summary.csv)
+
+### Матрицы ошибок
+
+| Показатель | Модель A | Модель B |
+|---|---:|---:|
+| True Negative | 2264 | 2171 |
+| False Positive | 103 | 135 |
+| False Negative | 488 | 398 |
+| True Positive | 183 | 258 |
+
+![Матрицы ошибок](reports/stage6/figures/ab_confusion_matrices.png)
+
+Модель B обнаруживает большую долю фактических дефолтов, но допускает больше ложноположительных прогнозов относительно числа недефолтных клиентов.
+
+### Проверка баланса A/B-групп
+
+| Тест | Chi-square | p-value |
+|---|---:|---:|
+| Sample Ratio Mismatch | 0.962667 | 0.326516 |
+| Target Balance | 0.003166 | 0.955131 |
+
+Статистически значимых отклонений от соотношения 50/50 не обнаружено.
+
+Доля фактических дефолтов составляет 22.0869% в группе A и 22.1472% в группе B.
+
+Отсутствие значимых различий не гарантирует полного баланса всех признаков.
+
+[Результаты проверки баланса](reports/stage6/ab/ab_balance_tests.csv)
+
+### Статистическое сравнение качества
+
+Для оценки разницы метрик используется независимый Bootstrap с 5000 повторениями.
+
+Направление сравнения: B - A.
+
+| Метрика | Разница | 95% CI | Значимое различие |
+|---|---:|---|---|
+| ROC-AUC | 0.040548 | [0.008983; 0.071892] | Да |
+| Accuracy | 0.014590 | [-0.004950; 0.034934] | Нет |
+| Precision | 0.016628 | [-0.054950; 0.089610] | Нет |
+| Recall | 0.120565 | [0.068696; 0.169993] | Да |
+| F1-score | 0.109452 | [0.053290; 0.163919] | Да |
+| Log Loss | -0.022695 | [-0.052475; 0.007481] | Нет |
+
+![Доверительные интервалы](reports/stage6/figures/ab_bootstrap_intervals.png)
+
+![Bootstrap ROC-AUC](reports/stage6/figures/ab_bootstrap_roc_auc.png)
+
+Получено статистически значимое преимущество модели B по основной метрике ROC-AUC.
+
+Абсолютный прирост ROC-AUC составляет 0.040548, относительный прирост - 5.54%.
+
+Recall и F1-score также показывают положительные доверительные интервалы.
+
+Дополнительные метрики рассматриваются как исследовательские, без поправки на множественные сравнения.
+
+[Результаты Bootstrap](reports/stage6/ab/ab_bootstrap_summary.csv)
+
+### Сравнение производительности
+
+| Показатель | Модель A | Модель B |
+|---|---:|---:|
+| HTTP Mean, ms | 4.460966 | 4.285255 |
+| HTTP P50, ms | 4.169458 | 4.021125 |
+| HTTP P95, ms | 5.753291 | 5.507114 |
+| HTTP P99, ms | 10.023225 | 8.284345 |
+| HTTP Max, ms | 27.532083 | 35.785375 |
+| Backend Mean, ms | 1.858653 | 1.724267 |
+| Error Rate | 0% | 0% |
+
+Среднее время HTTP-запроса модели B меньше на 3.94%.
+
+Среднее время прогнозирования с предобработкой внутри backend меньше на 7.23%.
+
+![Сравнение задержек](reports/stage6/figures/ab_latency.png)
+
+Для статистического сравнения задержек используется Mann-Whitney U и Bootstrap.
+
+Mann-Whitney U: 5132397.
+
+p-value: 3.801649e-21.
+
+| Метрика | Разница B - A, ms | 95% CI | Значимое различие |
+|---|---:|---|---|
+| Mean | -0.175711 | [-0.251661; -0.100039] | Да |
+| P50 | -0.148333 | [-0.188689; -0.110562] | Да |
+| P95 | -0.246177 | [-0.480314; -0.061519] | Да |
+| P99 | -1.738880 | [-4.781454; 0.936508] | Нет |
+
+![Интервалы задержек](reports/stage6/figures/ab_latency_intervals.png)
+
+![Распределение задержек](reports/stage6/figures/ab_latency_distribution.png)
+
+Статистический анализ задержек является исследовательским, поскольку последовательные запросы могут иметь временную зависимость.
+
+[Статистические результаты задержек](reports/stage6/ab/ab_latency_bootstrap.csv)
+
+### Проверка результатов через Prometheus
+
+Перед основным экспериментом сохранены начальные значения серверных счетчиков.
+
+| Показатель | Модель A | Модель B |
+|---|---:|---:|
+| Запросы до эксперимента | 61 | 61 |
+| Запросы после эксперимента | 3099 | 3023 |
+| Новые запросы | 3038 | 2962 |
+| Новые прогнозы | 3038 | 2962 |
+| Ошибки инференса | 0 | 0 |
+
+Все 6000 запросов подтверждены через Prometheus.
+
+Во время эксперимента контейнер не заменялся и не перезапускался.
+
+Счетчики A/B в Production остались неизменными.
+
+### Выбор основной модели
+
+По результатам эксперимента основной моделью остается модель B - Neural Network ONNX FP32.
+
+Основные причины:
+
+- статистически значимое преимущество по ROC-AUC;
+- более высокие Recall и F1-score;
+- меньшая наблюдаемая средняя задержка;
+- отсутствие ошибок инференса в эксперименте.
+
+Модель A сохраняется как контрольная версия для последующих экспериментов.
+
+Обычный endpoint `/predict` уже использует модель B, поэтому дополнительное переключение Production не требуется.
+
+Результаты эксперимента относятся к исторической тестовой выборке и не доказывают улучшение реальных бизнес-показателей.
+
+### Воспроизведение ML-мониторинга
+
+Все команды выполняются из корневого каталога проекта.
+
+Перед запуском необходимо подготовить основное виртуальное окружение, настроить DVC и получить данные и файлы моделей.
+
+Создание отдельного окружения для Evidently AI:
+
+```bash
+python3.13 -m venv .venv-monitoring
+.venv-monitoring/bin/python -m pip install -r requirements-monitoring.txt
+```
+
+Подготовка эталонных и текущих данных:
+
+```bash
+.venv-monitoring/bin/python -m src.monitoring.prepare_reference
+.venv-monitoring/bin/python -m src.monitoring.prepare_current
+```
+
+Формирование прогнозов в основном окружении:
+
+```bash
+.venv/bin/python -m src.monitoring.generate_predictions
+```
+
+Формирование отчетов мониторинга:
+
+```bash
+.venv-monitoring/bin/python -m src.monitoring.evidently_drift
+.venv-monitoring/bin/python -m src.monitoring.prediction_drift
+.venv-monitoring/bin/python -m src.monitoring.concept_drift
+.venv-monitoring/bin/python -m src.monitoring.model_performance
+```
+
+Результаты сохраняются в каталоге `data/monitoring/reports/`.
+
+Развертывание мониторинга в предварительно подготовленном Minikube:
+
+```bash
+bash k8s/monitoring/install.sh
+```
+
+После повторного формирования отчетов необходимо обновить ML Exporter:
+
+```bash
+bash k8s/monitoring/ml-exporter/install.sh
+```
+
+Exporter загружает отчеты при запуске. Автоматическое обновление отчетов на данном этапе не реализовано.
+
+### Проверка ML-мониторинга
+
+Для доступа к Prometheus и Grafana необходимо выполнить port-forward в отдельных терминалах:
+
+```bash
+kubectl port-forward -n monitoring svc/prometheus-server 9090:80
+```
+
+```bash
+kubectl port-forward -n monitoring svc/grafana 3000:80
+```
+
+Проверка метрик и дашбордов:
+
+```bash
+.venv/bin/python k8s/monitoring/prometheus/verify_metrics.py
+.venv/bin/python k8s/monitoring/grafana/verify_grafana.py
+.venv/bin/python k8s/monitoring/ml-exporter/verify_metrics.py
+.venv/bin/python k8s/monitoring/grafana/verify_ml_dashboard.py
+```
+
+### Воспроизведение A/B-эксперимента
+
+Необходимо предварительно собрать backend v7, загрузить образ в Minikube и развернуть приложение в Staging.
+
+Проверка развертывания:
+
+```bash
+kubectl rollout status deployment/credit-scoring-backend -n credit-scoring-staging
+```
+
+В отдельном терминале необходимо запустить:
+
+```bash
+kubectl port-forward -n credit-scoring-staging svc/credit-scoring-backend 18080:8000
+```
+
+Активация основного окружения:
+
+```bash
+source .venv/bin/activate
+```
+
+Пробный эксперимент:
+
+```bash
+python -m src.monitoring.ab_experiment --limit 100
+```
+
+Перед основным экспериментом сохраняются начальные значения серверных счетчиков:
+
+```bash
+kubectl exec -n credit-scoring-staging deployment/credit-scoring-backend -- python -c 'from urllib.request import urlopen; print(urlopen("http://127.0.0.1:8001/metrics").read().decode())' > data/monitoring/ab/metrics_before.txt
+```
+
+Основной эксперимент:
+
+```bash
+python -m src.monitoring.ab_experiment --limit 6000
+```
+
+Сохранение конечных значений счетчиков:
+
+```bash
+kubectl exec -n credit-scoring-staging deployment/credit-scoring-backend -- python -c 'from urllib.request import urlopen; print(urlopen("http://127.0.0.1:8001/metrics").read().decode())' > data/monitoring/ab/metrics_after.txt
+```
+
+Расчет метрик и статистическое сравнение:
+
+```bash
+python -m src.monitoring.ab_analysis
+python -m src.monitoring.ab_balance
+python -m src.monitoring.ab_bootstrap
+python -m src.monitoring.ab_latency_test
+```
+
+Скрипт эксперимента получает API-ключ из окружения Staging Backend. Ключ не выводится в терминал и не сохраняется в результатах.
+
+Во время эксперимента дополнительные запросы к A/B API не выполняются. Контейнер backend не должен перезапускаться.
+
+Результаты сохраняются в `data/monitoring/ab/`.
+
+### Структура итоговых отчетов
+
+```text
+reports/stage6/
+    drift/
+        concept_drift_summary.csv
+        data_drift_summary.csv
+        model_performance_summary.csv
+        prediction_drift_summary.csv
+    ab/
+        ab_balance_tests.csv
+        ab_bootstrap_summary.csv
+        ab_confusion_matrix.csv
+        ab_group_balance.csv
+        ab_latency_bootstrap.csv
+        ab_latency_test.csv
+        ab_server_metrics.csv
+        ab_summary.csv
+    figures/
+        ab_bootstrap_intervals.png
+        ab_bootstrap_roc_auc.png
+        ab_confusion_matrices.png
+        ab_latency.png
+        ab_latency_distribution.png
+        ab_latency_intervals.png
+        ab_quality.png
+        ab_roc_curves.png
+```
+
+В репозитории сохранены 12 агрегированных CSV-отчетов и 8 графиков.
+
+[Все итоговые отчеты этапа 6](reports/stage6/)
+
+Индивидуальные записи клиентов, исходные прогнозы, выборки Bootstrap, снимки серверных счетчиков и полные HTML-отчеты остаются локальными.
+
+### Результаты тестирования этапа 6
+
+| Проверка | Результат |
+|---|---|
+| Pytest | 30 из 30 |
+| Ruff | PASS |
+| DVC | Актуален |
+| Docker A/B Requests | 40 из 40 |
+| Kubernetes A/B Smoke Requests | 60 из 60 |
+| Пробный A/B-эксперимент | 100 из 100 |
+| Основной A/B-эксперимент | 6000 из 6000 |
+| Ошибки инференса в эксперименте | 0 |
+| Перезапуски backend в эксперименте | 0 |
+| Реплики Staging Backend | 1 из 1 |
+| Реплики Production Backend | 2 из 2 |
+| Prometheus Targets | 13 из 13 |
+| ML Metrics | 51 временной ряд |
+| ML PromQL Tests | 18 из 18 |
+| Grafana PromQL Tests | 6 из 6 |
+| ML Dashboard Tests | 126 из 126 |
+| Grafana Alert Rules | 14 |
+| Network Policies | PASS |
+| Bootstrap качества | 5000 повторений |
+| Bootstrap задержек | 5000 повторений |
+
+Security Gate для backend v7 и ML Monitoring Exporter v2 пройден.
+
+При сканировании каждого образа обнаружены 53 уязвимости уровня HIGH, для которых на момент проверки отсутствовали исправления. Уязвимости уровня CRITICAL не обнаружены.
+
+Security Gate проверяет наличие исправимых уязвимостей уровней HIGH и CRITICAL.
+
+### Ограничения реализации этапа 6
+
+- Data Drift и Concept Drift моделируются искусственно.
+- Мониторинг не подключен к реальному потоку клиентских данных.
+- Concept Drift оценивается экспериментальным индикатором изменения качества модели и не является универсальным тестом.
+- Для оценки деградации качества необходимы фактические значения целевой переменной.
+- Отчеты Evidently формируются локально и обновляются вручную.
+- ML Exporter публикует результаты последнего сформированного отчета.
+- A/B-эксперимент проводится на ранее использовавшейся исторической тестовой выборке.
+- Распределение клиентов основано на детерминированном хешировании ID.
+- Для реального эксперимента необходим доверенный идентификатор клиента, формируемый на стороне сервера.
+- Проверка баланса долей дефолта не гарантирует полного баланса остальных признаков.
+- Дополнительные статистические сравнения выполнены без поправки на множественность.
+- Последовательные HTTP-запросы могут иметь временную зависимость.
+- Результаты задержек не являются гарантией производительности под реальной нагрузкой.
+- Временные ошибки подключения после Rolling Update устранялись повторными проверками.
+- Внешние каналы уведомлений Grafana не настроены.
+- Полностью автоматизированное обновление отчетов будет рассмотрено на этапе автоматизации переобучения.
+- Seldon Core и Shadow Testing не реализованы, поскольку относятся к дополнительным требованиям задания.
+- Эксперимент не подтверждает экономический эффект модели в реальном кредитном скоринге.
+
+### Итоговые результаты этапа 6
+
+Реализован мониторинг изменения распределений данных, распределений прогнозов и качества модели.
+
+Подготовлены отчеты Evidently AI, отдельный Prometheus Exporter, Grafana Dashboard и шесть правил ML Alerting.
+
+Реализован механизм A/B-тестирования логистической регрессии и нейронной сети ONNX через FastAPI.
+
+Проведен эксперимент на 6000 наблюдениях. Все запросы выполнены без ошибок.
+
+Статистическое сравнение показало преимущество нейронной сети по основной метрике ROC-AUC.
+
+Модель B сохраняется в качестве основной модели, а модель A используется как контрольная версия.
+
+Следующий этап проекта посвящен автоматизации переобучения модели с использованием Apache Airflow.

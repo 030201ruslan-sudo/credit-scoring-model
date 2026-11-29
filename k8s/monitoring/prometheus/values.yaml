@@ -120,3 +120,17 @@ extraScrapeConfigs: |
         regex: credit-scoring-staging
         target_label: environment
         replacement: staging
+
+  - job_name: ml-monitoring-exporter
+
+    metrics_path: /metrics
+
+    scrape_interval: 15s
+
+    static_configs:
+      - targets:
+          - ml-monitoring-exporter.monitoring.svc.cluster.local:8002
+
+        labels:
+          environment: experiment
+          namespace: monitoring

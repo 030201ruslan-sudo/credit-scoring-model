@@ -174,7 +174,7 @@ for name, query in queries.items():
 
 assert float(
     results["Healthy targets"][0]["value"][1]
-) == 12
+) == 13
 
 expected_targets = {
     "production": 2,

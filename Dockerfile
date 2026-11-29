@@ -42,7 +42,7 @@ RUN dvc config core.no_scm true
 RUN --mount=type=secret,id=dvc_config,target=/app/.dvc/config.local,required=true \
     --mount=type=secret,id=gdrive_credentials,required=true \
     GDRIVE_CREDENTIALS_DATA="$(cat /run/secrets/gdrive_credentials)" \
-    dvc pull -r gdrive models/credit_nn.onnx models/preprocessor.pkl
+    dvc pull -r gdrive models/credit_model.pkl models/credit_nn.onnx models/preprocessor.pkl
 
 
 # Стадия запуска приложения
@@ -57,6 +57,7 @@ ENV PYTHONUNBUFFERED=1
 
 COPY src/ ./src/
 
+COPY --from=dvc /app/models/credit_model.pkl ./models/
 COPY --from=dvc /app/models/credit_nn.onnx ./models/
 COPY --from=dvc /app/models/preprocessor.pkl ./models/
 

@@ -1,0 +1,2 @@
+normal_roc_auc,concept_roc_auc,roc_auc_drop,p_value,concept_drift_detected
+0.7635505221598011,0.5021202789002093,0.26143024325959185,1.7264794005905867e-46,True

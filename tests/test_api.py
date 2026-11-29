@@ -1,13 +1,16 @@
-import os
-
+import pytest
 from fastapi.testclient import TestClient
 
-# Тестовый ключ
-os.environ["API_KEY"] = "test_api_key"
+from src.api import main
 
-from src.api.main import app
+client = TestClient(main.app)
 
-client = TestClient(app)
+
+# Устанавливаем тестовый ключ перед каждым тестом
+@pytest.fixture(autouse=True)
+def configure_api_key(monkeypatch):
+
+    monkeypatch.setattr(main, "API_KEY", "test_api_key")
 
 # Данные клиента
 data = {

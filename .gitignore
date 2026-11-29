@@ -55,3 +55,17 @@ crash.*.log
 .env
 .env.*
 !.env.example
+
+# Данные мониторинга модели
+data/monitoring/
+
+# Итоговые отчеты этапа ML-мониторинга
+!/reports/
+/reports/*
+!/reports/stage6/
+!/reports/stage6/**/
+!/reports/stage6/**/*.csv
+!/reports/stage6/**/*.png
+
+# Окружение Evidently AI
+.venv-monitoring/

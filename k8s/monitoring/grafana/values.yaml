@@ -99,7 +99,18 @@ dashboardProviders:
         options:
           path: /var/lib/grafana/dashboards/logs
 
+      - name: ml-quality
+        orgId: 1
+        folder: Credit Scoring
+        type: file
+        disableDeletion: false
+        editable: false
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards/ml-quality
+
 dashboardsConfigMaps:
   application: grafana-application-dashboard
   infrastructure: grafana-infrastructure-dashboard
   logs: grafana-logs-dashboard
+  ml-quality: grafana-ml-quality-dashboard
