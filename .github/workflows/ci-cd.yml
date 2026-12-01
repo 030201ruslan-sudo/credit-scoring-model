@@ -90,7 +90,7 @@ jobs:
           dvc pull -r gdrive models/credit_model.pkl models/credit_nn.onnx models/preprocessor.pkl
 
       - name: Check code quality
-        run: ruff check src/ tests/ frontend/ --select E4,E7,E9,F
+        run: ruff check src/ tests/ frontend/ airflow/ --select E4,E7,E9,F
 
       - name: Validate data schema
         run: python -m pytest tests/test_validation.py -v
@@ -139,9 +139,38 @@ jobs:
           docker rm -f backend-test frontend-test || true
           docker network rm scoring-test || true
 
+
+  test-airflow:
+    name: Test Airflow DAG
+    runs-on: ubuntu-latest
+
+    env:
+      AIRFLOW_HOME: ${{ runner.temp }}/airflow-tests
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Airflow
+        run: |
+          python -m pip install -r requirements-airflow.txt --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.4.0/constraints-3.13.txt
+          python -m pip install pytest==9.2.0
+          python -m pip check
+
+      - name: Test Airflow DAG
+        run: |
+          python -m pytest airflow/tests/ -v
+
   security:
     name: Security scanning
-    needs: test
+    needs: [test, test-airflow]
     runs-on: ubuntu-latest
 
     steps:
@@ -162,7 +191,7 @@ jobs:
 
       - name: Scan Python code
         run: |
-          bandit -r src/ frontend/ \
+          bandit -r src/ frontend/ airflow/dags/ \
             -f json -o security-reports/bandit.json
 
       - name: Audit backend dependencies

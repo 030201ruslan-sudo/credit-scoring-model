@@ -1,0 +1,21 @@
+run_id,run_type,state,start_date,end_date,duration_seconds,expected_state,scenario_type,expected_result
+manual__2026-11-30T16:31:18.785074+00:00,manual,failed,2026-11-30 16:31:19.509520,2026-11-30 16:31:27.670993,8.161473,success,historical_development_error,False
+manual__2026-11-30T16:46:57.384618+00:00,manual,success,2026-11-30 16:46:58.767466,2026-11-30 16:47:13.808050,15.040584,success,regular_execution,True
+manual__new_data_20261130T181312Z,manual,success,2026-11-30 18:13:14.210890,2026-11-30 18:13:36.033259,21.822369,success,regular_execution,True
+scheduled__2026-11-30T03:00:00+00:00,scheduled,success,2026-11-30 18:16:38.217829,2026-11-30 18:16:51.208531,12.990702,success,regular_execution,True
+manual__duplicate_data_20261130T182800Z,manual,success,2026-11-30 18:28:02.377318,2026-11-30 18:28:13.474545,11.097227,success,regular_execution,True
+manual__no_input_20261130T183744Z,manual,success,2026-11-30 18:37:46.244498,2026-11-30 18:37:59.263771,13.019273,success,regular_execution,True
+manual__normal_monitoring_20261130T184842Z,manual,success,2026-11-30 18:48:44.153337,2026-11-30 18:49:01.299914,17.146577,success,regular_execution,True
+manual__data_drift_20261130T190315Z,manual,success,2026-11-30 19:03:17.235489,2026-11-30 19:03:43.314148,26.078659,success,regular_execution,True
+manual__repeat_drift_20261130T190727Z,manual,success,2026-11-30 19:07:29.580189,2026-11-30 19:07:46.708944,17.128755,success,regular_execution,True
+scheduled__2026-12-01T03:00:00+00:00,scheduled,success,2026-12-01 03:15:48.818821,2026-12-01 03:17:19.304598,90.485777,success,regular_execution,True
+manual__concept_drift_20261201T165009Z,manual,success,2026-12-01 16:50:11.301123,2026-12-01 16:50:38.547883,27.24676,success,regular_execution,True
+manual__second_batch_20261201T165539Z,manual,success,2026-12-01 16:55:41.916458,2026-12-01 16:56:01.977059,20.060601,success,regular_execution,True
+manual__both_triggers_20261201T171421Z,manual,success,2026-12-01 17:14:23.637177,2026-12-01 17:14:50.350261,26.713084,success,regular_execution,True
+manual__auto_registration_20261201T184733Z,manual,success,2026-12-01 18:47:35.289917,2026-12-01 18:47:59.713306,24.423389,success,regular_execution,True
+manual__final_skip_20261201T193900Z,manual,success,2026-12-01 19:39:01.245525,2026-12-01 19:39:14.634816,13.389291,success,regular_execution,True
+manual__invalid_schema_20261201T194402Z,manual,failed,2026-12-01 19:44:04.013702,2026-12-01 19:44:15.102026,11.088324,failed,expected_failure,True
+manual__duplicate_id_20261201T194740Z,manual,failed,2026-12-01 19:47:42.264955,2026-12-01 19:47:52.649753,10.384798,failed,expected_failure,True
+manual__quality_rejection_20261201T201044Z,manual,success,2026-12-01 20:10:47.103401,2026-12-01 20:11:11.584455,24.481054,success,quality_rejection,True
+manual__registration_failure_20261201T202237Z,manual,failed,2026-12-01 20:22:40.607939,2026-12-01 20:23:08.123174,27.515235,failed,expected_failure,True
+manual__registration_recovery_20261201T202544Z,manual,success,2026-12-01 20:25:46.291990,2026-12-01 20:26:15.896417,29.604427,success,recovery,True

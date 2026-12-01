@@ -1,0 +1,50 @@
+{
+    "created_at": "2026-12-01T20:38:43.380028+00:00",
+    "dag_id": "credit_scoring_retraining",
+    "airflow": {
+        "total_runs": 20,
+        "successful_runs": 16,
+        "failed_runs": 4,
+        "expected_test_failures": 3,
+        "unexpected_failures": 1,
+        "expected_results": 19,
+        "success_rate": 0.8,
+        "expected_result_rate": 0.95,
+        "successful_scheduled_runs": 2
+    },
+    "data": {
+        "processed_batches": 4,
+        "accumulated_rows": 2000,
+        "processed_drift_events": 5,
+        "train_rows": 21200,
+        "validation_rows": 4800,
+        "test_rows": 6000
+    },
+    "retraining": {
+        "completed_runs": 8,
+        "accepted_candidates": 7,
+        "rejected_candidates": 1
+    },
+    "mlflow": {
+        "registered_model": "Credit_Scoring_NN",
+        "registered_versions": 5,
+        "tracking_runs": 8,
+        "champion_version": 1,
+        "challenger_version": 5,
+        "verified_versions": 5,
+        "verified_predictions": 30000,
+        "duplicate_versions": 0
+    },
+    "resilience": {
+        "scenarios_total": 7,
+        "scenarios_passed": 7,
+        "registration_recovery_verified": true
+    },
+    "services": {
+        "metadatabase": "healthy",
+        "scheduler": "healthy",
+        "triggerer": "healthy",
+        "dag_processor": "healthy",
+        "mlflow": "OK"
+    }
+}

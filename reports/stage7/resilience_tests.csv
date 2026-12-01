@@ -1,0 +1,8 @@
+scenario,scope,run_id,description,expected_dag_state,actual_dag_state,checked_task,expected_task_state,actual_task_state,passed
+invalid_schema,airflow_dag,manual__invalid_schema_20261201T194402Z,Некорректная структура CSV,failed,failed,check_new_data,failed,failed,True
+duplicate_id,airflow_dag,manual__duplicate_id_20261201T194740Z,Повторяющиеся идентификаторы,failed,failed,check_new_data,failed,failed,True
+quality_rejection,airflow_dag,manual__quality_rejection_20261201T201044Z,Отклонение кандидата по порогу ROC-AUC,success,success,candidate_rejected,success,success,True
+registration_failure,airflow_dag,manual__registration_failure_20261201T202237Z,Контролируемая ошибка до записи в MLflow,failed,failed,register_candidate,failed,failed,True
+registration_recovery,airflow_dag,manual__registration_recovery_20261201T202544Z,Повторная обработка того же события,success,success,register_candidate,success,success,True
+corrupted_batch,isolated_script,,Обнаружение изменения SHA-256,,,accumulate_data,blocked,blocked,True
+corrupted_batch_recovery,isolated_script,,Восстановление накопленных данных,,,accumulate_data,recovered,recovered,True

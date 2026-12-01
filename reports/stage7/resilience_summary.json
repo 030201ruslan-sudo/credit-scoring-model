@@ -1,0 +1,30 @@
+{
+    "created_at": "2026-12-01T20:38:43.364934+00:00",
+    "scenarios_total": 7,
+    "scenarios_passed": 7,
+    "scenarios_failed": 0,
+    "airflow_scenarios": 5,
+    "isolated_script_scenarios": 2,
+    "historical_error": {
+        "task": "prepare_data",
+        "error": "UndefinedError",
+        "cause": "ts_nodash_with_tz is undefined",
+        "fixed": true
+    },
+    "registration_recovery": {
+        "failure_run_id": "manual__registration_failure_20261201T202237Z",
+        "recovery_run_id": "manual__registration_recovery_20261201T202544Z",
+        "event_id": "9ec49fbc0ecf15f40468bb3571529e1036332d8a062197b9e280709925dd87db",
+        "same_event": true,
+        "processed_once": true,
+        "model_version": 5,
+        "new_version_created": false,
+        "mlflow_run_id": "0842ec0edb7748bf97ef91423c710040"
+    },
+    "limitations": [
+        "Регистрационный отказ вызван до записи в MLflow",
+        "Повреждение данных проверено на изолированной копии",
+        "Отклонение кандидата вызвано тестовым порогом ROC-AUC",
+        "Восстановление после частичной регистрации не проверено"
+    ]
+}

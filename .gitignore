@@ -69,3 +69,14 @@ data/monitoring/
 
 # Окружение Evidently AI
 .venv-monitoring/
+.venv-airflow/
+.airflow/
+data/retraining/
+
+# Итоговые отчеты автоматического переобучения
+!/reports/stage7/
+/reports/stage7/**
+!/reports/stage7/**/
+!/reports/stage7/**/*.csv
+!/reports/stage7/**/*.json
+!/reports/stage7/**/*.png
