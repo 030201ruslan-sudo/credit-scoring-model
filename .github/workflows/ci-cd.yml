@@ -145,7 +145,6 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      AIRFLOW_HOME: ${{ runner.temp }}/airflow-tests
       AIRFLOW__CORE__LOAD_EXAMPLES: "False"
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
 
@@ -165,6 +164,8 @@ jobs:
           python -m pip check
 
       - name: Test Airflow DAG
+        env:
+          AIRFLOW_HOME: ${{ runner.temp }}/airflow-tests
         run: |
           python -m pytest airflow/tests/ -v
 
