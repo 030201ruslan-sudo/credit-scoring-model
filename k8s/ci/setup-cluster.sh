@@ -15,9 +15,14 @@ do
         --type merge \
         -p '{"automountServiceAccountToken":false}'
 
+    # Генерируем временный ключ окружения
+    API_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+
     kubectl create secret generic credit-scoring-secret \
-        --from-literal=API_KEY="$(openssl rand -hex 32)" \
+        --from-literal=API_KEY="$API_KEY" \
         -n "$NAMESPACE"
+
+    unset API_KEY
 
     # Устанавливаем ограничения ресурсов
     if [ "$NAMESPACE" = "credit-scoring-staging" ]

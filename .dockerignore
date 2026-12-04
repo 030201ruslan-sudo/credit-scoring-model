@@ -17,3 +17,21 @@ k8s/
 .venv-loadtest/
 reports/
 benchmarks/
+
+# Локальные окружения и конфиденциальные файлы
+.venv-airflow/
+.venv-monitoring/
+.airflow/
+.vscode/
+.env
+.env.*
+mlartifacts/
+**/*.pem
+**/*.key
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
+**/credentials.json
+**/default.json
+**/config.local

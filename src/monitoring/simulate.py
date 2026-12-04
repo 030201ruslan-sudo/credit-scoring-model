@@ -1,6 +1,14 @@
 
+import os
+
 import pandas as pd
 import requests
+
+# Получаем API-ключ
+api_key = os.getenv("API_KEY")
+
+if not api_key:
+    raise ValueError("Не задан API_KEY")
 
 # Загружаем данные
 df = pd.read_csv("data/raw/UCI_Credit_Card.csv")
@@ -19,6 +27,7 @@ for i in range(len(clients)):
     response = requests.post(
         "http://127.0.0.1:8000/predict",
         json=data,
+        headers={"X-API-Key": api_key},
         timeout=10
     )
 

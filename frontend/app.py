@@ -19,7 +19,7 @@ if "logging_initialized" not in st.session_state:
 
 
 # Адрес backend и ключ авторизации
-API_URL = os.getenv("API_URL", "http://127.0.0.1:8001")
+API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 API_KEY = os.getenv("API_KEY", "")
 
 st.set_page_config(
