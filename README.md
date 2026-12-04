@@ -572,76 +572,7 @@ Airflow автоматически проверяет условия
 
 ### Архитектурная схема
 
-```mermaid
-flowchart TD
-    subgraph DEV["Разработка и обучение"]
-        DATA[UCI Dataset] --> DVC[DVC Pipeline]
-        DVC --> LR[Logistic Regression]
-        DVC --> NN[PyTorch Neural Network]
-        NN --> ONNX[ONNX FP32]
-        NN --> PRE[Preprocessor]
-        ONNX --> INT8[ONNX INT8]
-        LR --> STORAGE[DVC Google Drive]
-        ONNX --> STORAGE
-        PRE --> STORAGE
-        INT8 --> STORAGE
-        LR --> TRACK[MLflow Tracking]
-    end
-
-    subgraph CI["CI/CD"]
-        GIT[GitHub] --> BUILD[Docker Build]
-        STORAGE --> BUILD
-        BUILD --> TEST[Application Tests]
-        GIT --> AIRTEST[Airflow Tests]
-        TEST --> SECURITY[Security Gate]
-        AIRTEST --> SECURITY
-        SECURITY --> KIND[Kind Cluster]
-        KIND --> STAGING[Staging Tests]
-        STAGING --> PROD[Production Tests]
-    end
-
-    subgraph LOCAL["Локальное развертывание"]
-        TF[Terraform Local] --> K8S[Minikube]
-        STORAGE --> LOCALBUILD[Local Docker Build]
-        LOCALBUILD --> K8S
-        K8S --> UI[Streamlit]
-        K8S --> API[FastAPI]
-        UI --> API
-        API -->|predict| B[ONNX FP32]
-        API -->|predict/ab| AB[A/B Router]
-        AB --> A[Logistic Regression]
-        AB --> B
-    end
-
-    subgraph MON["Мониторинг"]
-        API --> PROM[Prometheus]
-        API --> ALLOY[Alloy]
-        UI --> ALLOY
-        ALLOY --> LOKI[Loki]
-        EXP[Experimental Data] --> EVID[Evidently AI]
-        EVID --> REPORTS[CSV Reports]
-        REPORTS --> CM[ConfigMap]
-        CM --> EXPORTER[ML Exporter]
-        EXPORTER --> PROM
-        PROM --> GRAFANA[Grafana]
-        LOKI --> GRAFANA
-        GRAFANA --> ALERTS[Alerting]
-    end
-
-    subgraph RET["Автоматическое переобучение"]
-        NEW[New Data] --> AIRFLOW[Airflow DAG]
-        CURRENT[Monitoring Data] --> AIRFLOW
-        AIRFLOW --> DECISION{Retraining Required?}
-        DECISION -->|No| SKIP[Skip Retraining]
-        DECISION -->|Yes| PREPARE[Prepare Training Data]
-        PREPARE --> TRAIN[Train Candidate]
-        TRAIN --> EXPORT[Export ONNX]
-        EXPORT --> GATE{Quality Gate}
-        GATE -->|Accepted| REGISTRY[MLflow Registry]
-        GATE -->|Rejected| HISTORY[Retraining History]
-        REGISTRY --> HISTORY
-    end
-```
+Данные и модели хранятся с помощью DVC. Для развертывания используются Docker и Kubernetes. Мониторинг выполняется отдельно, а переобучение запускается через Airflow.
 
 ### Основные компоненты
 
@@ -2998,20 +2929,7 @@ terraform -chdir=terraform plan
 
 ### Архитектура приложения
 
-```mermaid
-flowchart TD
-    A[Пользователь] --> B[Traefik Ingress]
-    B --> C[Frontend Service]
-    B --> D[Backend Service]
-    C --> E[Streamlit Pod]
-    E --> D
-    D --> F[Backend Pod 1]
-    D --> G[Backend Pod 2]
-    H[ConfigMap] --> E
-    I[Secret] --> E
-    I --> F
-    I --> G
-```
+Пользователь работает с интерфейсом Streamlit. Запросы передаются в Backend через API. В Production используются две реплики Backend.
 
 ### Docker
 
@@ -3252,22 +3170,7 @@ Pipeline запускается при отправке изменений
 
 ### Архитектура CI/CD
 
-~~~mermaid
-flowchart TD
-    A[Git Push] --> B[Build Docker images]
-    B --> C[Test application]
-    A --> M[Test Airflow DAG]
-    C --> D[Security scanning]
-    M --> D
-    D --> E[Create Kind cluster]
-    E --> F[Deploy Staging]
-    F --> G[Test Staging]
-    G --> H[Deploy Production]
-    H --> I[Test Production]
-    I --> J[Monitor application]
-    J --> K[Upload monitoring report]
-    K --> L[Cleanup Kubernetes cluster]
-~~~
+При отправке изменений на GitHub запускаются сборка образов, тестирование, проверка безопасности и развертывание в Kubernetes.
 
 ### Сборка Docker-образов
 
@@ -4290,24 +4193,7 @@ Loki:
 
 ### Архитектура ML-мониторинга
 
-```mermaid
-flowchart TD
-    A[Reference Dataset] --> C[Evidently AI]
-    B[Current Dataset] --> C
-    C --> D[Data Drift]
-    C --> E[Prediction Drift]
-    C --> F[Model Performance]
-    B --> G[Concept Drift Analysis]
-    D --> H[CSV Reports]
-    E --> H
-    F --> H
-    G --> H
-    C --> I[HTML Reports]
-    H --> J[ML Monitoring Exporter]
-    J --> K[Prometheus]
-    K --> L[Grafana]
-    L --> M[ML Alerts]
-```
+Текущие данные сравниваются с исходными. Результаты сохраняются в отчетах, а метрики отображаются в Grafana.
 
 Отчеты формируются локально. Агрегированные результаты передаются в Kubernetes через ConfigMap и публикуются отдельным Prometheus Exporter.
 
@@ -4536,19 +4422,7 @@ Backend v7 содержит обе модели.
 
 ### Реализация A/B-тестирования
 
-```mermaid
-flowchart TD
-    A[Client Request] --> B[FastAPI]
-    B --> C[API Authentication]
-    C --> D[POST /predict/ab]
-    D --> E[SHA-256 Client ID]
-    E --> F[Model A - Logistic Regression]
-    E --> G[Model B - Neural Network ONNX]
-    F --> H[Prediction Response]
-    G --> H
-    F --> I[Prometheus Metrics]
-    G --> I
-```
+Запросы распределяются между двумя моделями по идентификатору клиента. Для каждой модели собираются отдельные метрики.
 
 Распределение клиентов выполняется по SHA-256 хешу идентификатора клиента.
 
@@ -5014,27 +4888,7 @@ Apache Airflow и MLflow.
 
 ### Архитектура пайплайна
 
-```mermaid
-flowchart TD
-    A[Airflow Scheduler] --> B[Snapshot Data]
-    B --> C[Check New Data]
-    B --> D[Check Monitoring]
-    C --> E[Decide Retraining]
-    D --> E
-    E --> F{Retraining Required}
-    F -->|No| G[Skip Retraining]
-    F -->|Yes| H[Accumulate Data]
-    H --> I[Prepare Data]
-    I --> J[Train Candidate]
-    J --> K[Export Candidate ONNX]
-    K --> L[Validate Candidate]
-    L --> M{Quality Gate}
-    M -->|Passed| N[Candidate Accepted]
-    M -->|Rejected| O[Candidate Rejected]
-    N --> P[Register Candidate MLflow]
-    P --> Q[Update State]
-    O --> Q
-```
+Airflow проверяет наличие новых данных и дрифта. При необходимости обучается новая модель, проверяется ее качество и выполняется регистрация в MLflow.
 
 DAG содержит 16 задач и два условных ветвления.
 
