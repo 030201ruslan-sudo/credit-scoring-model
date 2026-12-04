@@ -55,29 +55,6 @@
 Logistic Regression используется как контрольная
 модель для A/B-тестирования.
 
-### Сводка выполнения требований задания
-
-| Этап | Реализация | Максимум баллов |
-|---|---|---:|
-| 1. Подготовка и оптимизация модели | PyTorch, ONNX, INT8, CPU/GPU Benchmark, нагрузочное тестирование | 5 |
-| 2. Infrastructure as Code | Terraform, VPC, Kubernetes, Storage, Monitoring, шаблон S3 Backend | 7 |
-| 3. Контейнеризация и оркестрация | Docker, DVC, Kubernetes, Rolling Update, Services, Ingress | 8 |
-| 4. CI/CD | GitHub Actions, автоматические тесты, Security Scanning, Staging и Production | 5 |
-| 5. Мониторинг и логирование | Prometheus, Grafana, Loki, Alloy, Alerting, Incident Runbook | 8 |
-| 6. Мониторинг дрифта | Evidently AI, Data Drift, Concept Drift, контроль качества, A/B-тестирование | 7 |
-| 7. Переобучение и автоматизация | Airflow, MLflow, Quality Gate, проверка новых данных и дрифта | 5 |
-| 8. Документация | Архитектура, воспроизводимость, установка, эксплуатация, результаты | 5 |
-| Всего | | 50 |
-
-В таблице приведены максимальные баллы
-по критериям задания, а не полученная оценка.
-
-Облачная инфраструктура описана в Terraform
-и проверена статически.
-
-Фактическое развертывание выполнено локально
-в Minikube, а CI/CD использует временный кластер Kind.
-
 ### Сводные показатели качества модели
 
 | Метрика | Logistic Regression | ONNX FP32 | ONNX INT8 |
